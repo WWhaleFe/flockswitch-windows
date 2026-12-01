@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.2 - 2026-12-01
+
+- Fix: Right Shift was not passed on when this PC's keyboard controlled another computer, so Korean double letters (ㄲ ㄸ ㅃ ㅆ ㅉ ㅒ ㅖ) and capitals typed with it came out without Shift. Windows reports Right Shift as an extended key, which the key table did not match.
+
 ## 2.5.1 - 2026-11-28
 
 - Fix: the key mapping check box on the Keyboard page made the page wider than the window, cutting off text on the right.
