@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.1 - 2026-12-02
+
+- Fix: with this PC as the master, extra mouse buttons such as Back and Forward on the side still worked on this PC after the cursor crossed to another computer. Mouse utilities such as Logi Options+ turn those buttons into new input (another button, scrolling, or a key such as Browser Back or Alt+Left) that this PC let through. While another computer is controlled, buttons, scrolling and keys put in by other programs now go to that computer too. The Browser Back and Forward keys go as the Back and Forward mouse buttons, so they work on a Mac or Linux computer too.
+
 ## 2.6.0 - 2026-12-02
 
 - Fix: with this PC as the master, the other computer's cursor now and then got pinned in one corner and would not move however the mouse moved. While crossed, this PC holds its cursor at a spot in the middle of the screen and sends how far the mouse moved from there; a cursor move put in by another program or a device utility shifted the cursor off that spot, and that shift was added to every later move, so the other cursor only went to the corner. Moves are now measured from where the cursor really is, and a cursor that drifted goes back to the spot.

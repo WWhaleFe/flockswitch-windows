@@ -451,12 +451,32 @@ struct Capture {
 thread_local! {
     static CAPTURE: RefCell<Option<Capture>> = const { RefCell::new(None) };
 }
+const OWN_INPUT: usize = 0x464C_4F43;
+
+fn passes_mouse(injected: bool, extra: usize, message: u32) -> bool {
+    injected && (extra == OWN_INPUT || message == WM_MOUSEMOVE)
+}
+
+fn passes_key(injected: bool, extra: usize) -> bool {
+    injected && extra == OWN_INPUT
+}
+
+fn browser_nav_button(vk: u32) -> Option<MouseButton> {
+    match vk {
+        0xA6 => Some(MouseButton::Back),
+        0xA7 => Some(MouseButton::Forward),
+        _ => None,
+    }
+}
+
+// Pass our injected input and other programs' injected moves through.
+// Capture other programs' buttons and wheels while controlling a sub.
 unsafe extern "system" fn mouse_hook(code: i32, message: WPARAM, data: LPARAM) -> LRESULT {
     if code < 0 {
         return CallNextHookEx(null_mut(), code, message, data);
     }
     let event = &*(data as *const MSLLHOOKSTRUCT);
-    if event.flags & LLMHF_INJECTED != 0 {
+    if passes_mouse(event.flags & LLMHF_INJECTED != 0, event.dwExtraInfo, message as u32) {
         return CallNextHookEx(null_mut(), code, message, data);
     }
     let captured = CAPTURE.with_borrow(|capture| {
@@ -520,19 +540,25 @@ unsafe extern "system" fn mouse_hook(code: i32, message: WPARAM, data: LPARAM) -
         CallNextHookEx(null_mut(), code, message, data)
     }
 }
+// Pass only our injected keys through; capture other programs' keys for the sub.
 unsafe extern "system" fn keyboard_hook(code: i32, message: WPARAM, data: LPARAM) -> LRESULT {
     if code < 0 {
         return CallNextHookEx(null_mut(), code, message, data);
     }
     let event = &*(data as *const KBDLLHOOKSTRUCT);
-    if event.flags & LLKHF_INJECTED != 0 {
+    if passes_key(event.flags & LLKHF_INJECTED != 0, event.dwExtraInfo) {
         return CallNextHookEx(null_mut(), code, message, data);
     }
     let captured = CAPTURE.with_borrow(|capture| {
         let Some(c) = capture else {
             return false;
         };
-        if let Some(usage) = keymap::windows_key_to_hid(
+        if let Some(button) = browser_nav_button(event.vkCode) {
+            let _ = c.sink.send(InputEvent::Button {
+                button,
+                down: event.flags & LLKHF_UP == 0,
+            });
+        } else if let Some(usage) = keymap::windows_key_to_hid(
             event.vkCode as u16,
             keymap::ScanCode::new(event.scanCode as u16, event.flags & LLKHF_EXTENDED != 0),
         ) {
@@ -560,7 +586,7 @@ fn send_release_plan(plan: &[KeyStep]) {
                     wScan: 0,
                     dwFlags: if up { KEYEVENTF_KEYUP } else { 0 } | if extended { KEYEVENTF_EXTENDEDKEY } else { 0 },
                     time: 0,
-                    dwExtraInfo: 0,
+                    dwExtraInfo: OWN_INPUT,
                 },
             },
         }
@@ -783,7 +809,7 @@ fn mouse_input(flags: u32, data: i32, dx: i32, dy: i32) -> INPUT {
                 mouseData: data as u32,
                 dwFlags: flags,
                 time: 0,
-                dwExtraInfo: 0,
+                dwExtraInfo: OWN_INPUT,
             },
         },
     }
@@ -934,7 +960,7 @@ impl Platform for WindowsPlatform {
                             wScan: key.scan,
                             dwFlags: key.flags,
                             time: 0,
-                            dwExtraInfo: 0,
+                            dwExtraInfo: OWN_INPUT,
                         },
                     },
                 });
@@ -1006,6 +1032,33 @@ pub fn launch_background() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mouse_passes_only_own_injected_input_and_other_injected_moves() {
+        for message in [WM_MOUSEMOVE, WM_XBUTTONDOWN, WM_MOUSEWHEEL] {
+            for extra in [0, OWN_INPUT] {
+                assert!(!passes_mouse(false, extra, message));
+            }
+            assert!(passes_mouse(true, OWN_INPUT, message));
+        }
+        assert!(passes_mouse(true, 0, WM_MOUSEMOVE));
+        assert!(!passes_mouse(true, 0, WM_XBUTTONDOWN));
+        assert!(!passes_mouse(true, 0, WM_MOUSEWHEEL));
+    }
+    #[test]
+    fn key_passes_only_own_injected_input() {
+        assert!(passes_key(true, OWN_INPUT));
+        assert!(!passes_key(true, 0));
+        assert!(!passes_key(false, OWN_INPUT));
+        assert!(!passes_key(false, 0));
+    }
+    #[test]
+    fn browser_navigation_keys_map_to_mouse_buttons() {
+        assert_eq!(browser_nav_button(0xA6), Some(MouseButton::Back));
+        assert_eq!(browser_nav_button(0xA7), Some(MouseButton::Forward));
+        for vk in [0, 0x25, 0x41, 0xA5, 0xA8] {
+            assert_eq!(browser_nav_button(vk), None);
+        }
+    }
     #[test]
     fn moves_are_measured_from_the_cursor_and_capped() {
         assert_eq!(motion_from(105, 98, 100, 100), (5.0, -2.0));
