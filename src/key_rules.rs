@@ -332,8 +332,7 @@ mod tests {
     #[test]
     fn edits_are_undeliverable_without_a_sub_role_a_master_or_a_keyrules_master() {
         use flock_net::{MeStatus, NetConfig, PeerConfig, PeerStatus, Role, StateStatus, Status};
-        let mut config = NetConfig::default();
-        config.role = Role::Sub;
+        let mut config = NetConfig { role: Role::Sub, ..Default::default() };
         assert!(undeliverable(&config, None));
         config.peers.push(PeerConfig { id: "m".into(), role: Role::Master, ..Default::default() });
         assert!(!undeliverable(&config, None));

@@ -429,7 +429,7 @@ mod platform {
             let (w, h) = self.size();
             // Safety: `bits` holds w*h pixels of 4 bytes, as does the pixmap.
             let pixels = unsafe { std::slice::from_raw_parts_mut(self.bits, (w as usize) * (h as usize) * 4) };
-            for (out, rgba) in pixels.chunks_exact_mut(4).zip(self.pixmap.data().chunks_exact(4)) {
+            for (out, rgba) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(self.pixmap.data().as_chunks::<4>().0.iter()) {
                 out.copy_from_slice(&[rgba[2], rgba[1], rgba[0], rgba[3]]);
             }
             let position = POINT { x: self.x, y: self.y };
