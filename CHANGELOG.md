@@ -2,6 +2,7 @@
 
 ## 2.6.0 - 2026-12-02
 
+- Fix: with this PC as the master, the other computer's cursor now and then got pinned in one corner and would not move however the mouse moved. While crossed, this PC holds its cursor at a spot in the middle of the screen and sends how far the mouse moved from there; a cursor move put in by another program or a device utility shifted the cursor off that spot, and that shift was added to every later move, so the other cursor only went to the corner. Moves are now measured from where the cursor really is, and a cursor that drifted goes back to the spot.
 - Crossing: a **Pointer speed** setting. Pick how fast another computer's mouse moves the cursor here, from 50% to 300%. Screens differ, so each computer (subs too) sets its own. 100% is the same as before.
 - Clipboard: a **Size limit for files and images** of 100 MB, 250 MB, 500 MB or 1 GB. Subs follow the master's value. The receiving computer needs this version to take files over 100 MB.
 - Clipboard: crossing from one sub to the next now carries what was copied on that sub, through the master. Before, the master's clipboard went instead. Nothing goes when "Share between subs" is off.

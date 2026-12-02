@@ -21,7 +21,7 @@ use std::{
     time::{Duration, Instant},
 };
 use windows_sys::Win32::{
-    Foundation::{LPARAM, LRESULT, WPARAM},
+    Foundation::{LPARAM, LRESULT, POINT, WPARAM},
     System::{
         LibraryLoader::GetModuleHandleW,
         StationsAndDesktops::{CloseDesktop, GetUserObjectInformationW, OpenInputDesktop, DESKTOP_READOBJECTS, UOI_NAME},
@@ -437,6 +437,13 @@ pub fn spawn(shared: Arc<Shared>) -> JoinHandle<()> {
         .expect("spawning network service")
 }
 
+/// A captured move: where the mouse went from where the cursor is. One move larger than
+/// any mouse reports (a jump of the cursor itself) is cut down rather than sent whole.
+fn motion_from(x: i32, y: i32, from_x: i32, from_y: i32) -> (f64, f64) {
+    const MOST: f64 = 400.0;
+    (f64::from(x - from_x).clamp(-MOST, MOST), f64::from(y - from_y).clamp(-MOST, MOST))
+}
+
 struct Capture {
     sink: Sender<InputEvent>,
     park: (i32, i32),
@@ -459,10 +466,22 @@ unsafe extern "system" fn mouse_hook(code: i32, message: WPARAM, data: LPARAM) -
         let kind = message as u32;
         let wheel = (event.mouseData >> 16) as i16 as f64 / 120.0;
         let ev = match kind {
-            WM_MOUSEMOVE => Some(InputEvent::Motion {
-                dx: (event.pt.x - c.park.0) as f64,
-                dy: (event.pt.y - c.park.1) as f64,
-            }),
+            WM_MOUSEMOVE => {
+                // The move is measured from where the cursor really is, not from the park
+                // spot: a move this hook lets through (injected by another program or a
+                // device utility) shifts the cursor, and measuring from the park spot then
+                // added that shift to every later move, pinning the other computer's cursor
+                // in one corner. The cursor goes back to the park spot when it drifted.
+                let mut at = POINT { x: c.park.0, y: c.park.1 };
+                if GetCursorPos(&mut at) == 0 {
+                    at = POINT { x: c.park.0, y: c.park.1 };
+                }
+                if (at.x, at.y) != c.park {
+                    SetCursorPos(c.park.0, c.park.1);
+                }
+                let (dx, dy) = motion_from(event.pt.x, event.pt.y, at.x, at.y);
+                Some(InputEvent::Motion { dx, dy })
+            }
             WM_MOUSEWHEEL => Some(InputEvent::Scroll { dx: 0.0, dy: wheel }),
             // The wire uses positive left, Windows uses positive right.
             WM_MOUSEHWHEEL => Some(InputEvent::Scroll {
@@ -987,6 +1006,13 @@ pub fn launch_background() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn moves_are_measured_from_the_cursor_and_capped() {
+        assert_eq!(motion_from(105, 98, 100, 100), (5.0, -2.0));
+        // A cursor that drifted away from the park spot adds nothing to the move.
+        assert_eq!(motion_from(3003, 2001, 3000, 2000), (3.0, 1.0));
+        assert_eq!(motion_from(5000, -5000, 0, 0), (400.0, -400.0));
+    }
     #[test]
     fn only_default_desktop_accepts_input() {
         for name in ["Default", "default", "DEFAULT", "dEfAuLt"] {
