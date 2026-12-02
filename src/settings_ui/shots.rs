@@ -95,12 +95,11 @@ fn cell(id: &str, col: u8, row: u8) -> Cell {
 /// The demo settings: this computer as master with two computers side by side to its
 /// right (so that crossing from one to the other shows) and a phone below it.
 pub(super) fn demo_config() -> Config {
-    let mut cfg = Config::default();
-    cfg.language = language().into();
+    let mut cfg = Config { language: language().into(), ..Default::default() };
     let net = &mut cfg.network;
     net.on = true;
     net.notice_accepted = true;
-    net.name = if language() == "en" { "Windows PC" } else { "Windows PC" }.into();
+    net.name = "Windows PC".into();
     net.role = NetRole::Master;
     net.peers = (0..3).map(other).collect();
     net.layout = vec![cell(ME, 1, 1), cell(OTHERS[0].0, 2, 1), cell(OTHERS[1].0, 3, 1), cell(OTHERS[2].0, 1, 2)];

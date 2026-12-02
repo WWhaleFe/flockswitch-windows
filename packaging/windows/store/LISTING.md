@@ -22,7 +22,7 @@ flockswitch는 책상 위 여러 컴퓨터를 마우스·키보드 한 벌로 �
 • 모든 통신은 TLS 1.3으로 암호화합니다.
 • 6×4 배치 지도: 마스터와 서브를 6×4 칸에 놓아 실제 책상 위 위치대로 배치합니다. 나란히 놓은 서브끼리도 서로 바로 넘어갑니다.
 • 짝 맺은 컴퓨터마다 '이 컴퓨터의 마우스·키보드로 다른 컴퓨터 쓰기' 스위치를 켜거나 끌 수 있습니다(마스터에서 설정).
-• 클립보드 공유: 글·이미지·파일을 복사한 채 넘어가면 커서를 따라 함께 갑니다. 서브끼리도 마스터를 거쳐 클립보드를 주고받습니다. 받은 파일은 다운로드\flockswitch 폴더에 저장되고 바로 붙여넣을 수 있습니다(파일·이미지는 100MB까지).
+• 클립보드 공유: 글·이미지·파일을 복사한 채 넘어가면 커서를 따라 함께 갑니다. 서브끼리도 마스터를 거쳐 클립보드를 주고받습니다. 받은 파일은 다운로드\flockswitch 폴더에 저장되고 바로 붙여넣을 수 있습니다(파일·이미지 크기 한도 100MB~1GB 선택).
 • 넘김 대기 시간: 가장자리에서 잠시 머물러야 넘어가게 하고, 그동안 카운트다운 효과를 보여 줍니다. 없음으로 두면 바로 넘어갑니다.
 • Ctrl을 누른 채 밀 때만 넘어가게 할 수 있어, 실수로 넘어가는 일을 막습니다.
 • 도착하면 넘어간 화면에서 커서 위치를 링·레이더 효과로 보여 줍니다.
@@ -141,7 +141,7 @@ Share your mouse, keyboard and clipboard between your Windows PCs and Macs on th
 • All traffic is encrypted with TLS 1.3.
 • 6x4 layout map: place the master and subs on a 6x4 grid to match your desk. Subs placed next to each other cross directly from sub to sub.
 • Per-computer switch to allow or block using other computers with that computer's mouse and keyboard (set on the master).
-• Clipboard sharing: copy text, an image or files, cross over, and it goes along with the cursor. Subs also share the clipboard with each other through the master. Received files are saved in Downloads\flockswitch, ready to paste (files and images up to 100 MB).
+• Clipboard sharing: copy text, an image or files, cross over, and it goes along with the cursor. Subs also share the clipboard with each other through the master. Received files are saved in Downloads\flockswitch, ready to paste (size limit for files and images: 100 MB to 1 GB).
 • Crossing delay: make the cursor rest at the edge for a moment before it crosses, with a countdown effect while it waits, or cross straight away.
 • Cross only while holding Ctrl, so you never cross by accident.
 • On arrival, a ring or radar effect shows where the cursor is.

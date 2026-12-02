@@ -121,8 +121,7 @@ impl Canvas<'_> {
 
     fn accent_paint(&self, alpha: f64) -> Paint<'static> {
         let [r, g, b] = self.accent;
-        let mut paint = Paint::default();
-        paint.anti_alias = true;
+        let mut paint = Paint { anti_alias: true, ..Default::default() };
         paint.set_color(Color::from_rgba(r, g, b, clamp01(alpha) as f32).unwrap_or(Color::TRANSPARENT));
         paint
     }
@@ -205,7 +204,7 @@ struct EdgeFrame {
 
 impl EdgeFrame {
     /// A point `a` along the edge and `d` into the screen, from the cursor.
-    fn from_anchor(&self, a: f64, d: f64) -> V {
+    fn point_from_anchor(&self, a: f64, d: f64) -> V {
         v(self.anchor.x + self.along.x * a + self.inward.x * d, self.anchor.y + self.along.y * a + self.inward.y * d)
     }
 
@@ -222,7 +221,7 @@ fn edge_ring(c: &mut Canvas, f: &EdgeFrame) {
     if left <= 0.002 {
         return;
     }
-    let o = f.from_anchor(0.0, RADIUS + 18.0);
+    let o = f.point_from_anchor(0.0, RADIUS + 18.0);
     c.set_round_cap();
     c.set_line_width(5.0);
     if f.shrink {
@@ -303,14 +302,14 @@ fn edge_bar(c: &mut Canvas, f: &EdgeFrame) {
     c.set_round_cap();
     c.set_line_width(6.0);
     let mut pb = PathBuilder::new();
-    line_path(&mut pb, f.from_anchor(-LENGTH / 2.0, INSET), f.from_anchor(LENGTH / 2.0, INSET));
+    line_path(&mut pb, f.point_from_anchor(-LENGTH / 2.0, INSET), f.point_from_anchor(LENGTH / 2.0, INSET));
     c.stroke(pb, 0.16);
     if high - low <= 0.5 {
         return;
     }
     c.glow(14.0, 1.0);
     let mut pb = PathBuilder::new();
-    line_path(&mut pb, f.from_anchor(low, INSET), f.from_anchor(high, INSET));
+    line_path(&mut pb, f.point_from_anchor(low, INSET), f.point_from_anchor(high, INSET));
     c.stroke(pb, 1.0);
 }
 
@@ -358,7 +357,7 @@ fn edge_laser(c: &mut Canvas, f: &EdgeFrame) {
                 let jitter = (noise(frame + k * 7 + side as i32) - 0.5) * 2.4;
                 c.set_line_width(3.5);
                 let mut pb = PathBuilder::new();
-                line_path(&mut pb, f.from_anchor(a0, INSET + jitter), f.from_anchor(a1, INSET + jitter));
+                line_path(&mut pb, f.point_from_anchor(a0, INSET + jitter), f.point_from_anchor(a1, INSET + jitter));
                 c.stroke(pb, (1.0 - f64::from(k) / f64::from(STEPS)).powf(1.5) * fade);
             }
         }
@@ -386,7 +385,7 @@ fn edge_laser(c: &mut Canvas, f: &EdgeFrame) {
 }
 
 fn edge_vortex(c: &mut Canvas, f: &EdgeFrame) {
-    let o = f.from_anchor(0.0, 72.0);
+    let o = f.point_from_anchor(0.0, 72.0);
     let closing = f.p.powf(1.6);
     let fade = 1.0 - smooth(0.92, 1.0, f.p);
     if fade <= 0.0 {
@@ -409,7 +408,7 @@ fn edge_vortex(c: &mut Canvas, f: &EdgeFrame) {
 }
 
 fn edge_scan(c: &mut Canvas, f: &EdgeFrame) {
-    let o = f.from_anchor(0.0, 72.0);
+    let o = f.point_from_anchor(0.0, 72.0);
     let radius = 46.0 * (1.0 - f.p * 0.25);
     let mut alpha = 1.0 - smooth(0.96, 1.0, f.p);
     // The closer to the end, the faster and harder it flickers.
@@ -487,16 +486,16 @@ fn edge_liquid(c: &mut Canvas, f: &EdgeFrame) {
     mask.fill_path(&clip, FillRule::Winding, true, c.to_pixels);
 
     let mut pb = PathBuilder::new();
-    let start = f.from_anchor(-RADIUS, 0.0);
+    let start = f.point_from_anchor(-RADIUS, 0.0);
     pb.move_to(start.x as f32, start.y as f32);
     let mut a = -RADIUS;
     while a <= RADIUS {
         let wave = (a * 0.13 + f.t * 7.0).sin() * 3.0 * (level / 8.0).min(1.0);
-        let q = f.from_anchor(a, level + wave);
+        let q = f.point_from_anchor(a, level + wave);
         pb.line_to(q.x as f32, q.y as f32);
         a += 3.0;
     }
-    let end = f.from_anchor(RADIUS, 0.0);
+    let end = f.point_from_anchor(RADIUS, 0.0);
     pb.line_to(end.x as f32, end.y as f32);
     pb.close();
     let Some(path) = pb.finish() else { return };
@@ -585,8 +584,7 @@ fn locate_spotlight(c: &mut Canvas, f: &LocateFrame) {
         }
         circle_path(&mut pb, f.center, radius);
         if let Some(path) = pb.finish() {
-            let mut paint = Paint::default();
-            paint.anti_alias = true;
+            let mut paint = Paint { anti_alias: true, ..Default::default() };
             paint.set_color(Color::from_rgba(0.0, 0.0, 0.0, clamp01(dim) as f32).unwrap_or(Color::TRANSPARENT));
             c.pixmap.fill_path(&path, &paint, FillRule::EvenOdd, c.to_pixels, None);
         }

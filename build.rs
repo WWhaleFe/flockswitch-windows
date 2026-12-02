@@ -111,6 +111,6 @@ fn bmp_image(size: u32, rgba: &[u8]) -> Vec<u8> {
             v.extend_from_slice(&[rgba[i + 2], rgba[i + 1], rgba[i], rgba[i + 3]]);
         }
     }
-    v.extend(std::iter::repeat(0u8).take((mask_row * size) as usize));
+    v.extend(std::iter::repeat_n(0u8, (mask_row * size) as usize));
     v
 }

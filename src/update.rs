@@ -501,7 +501,7 @@ mod store {
         let finish = |event| unsafe { CloseHandle(event) };
         if let Err(e) = set {
             finish(event);
-            return Err(e.into());
+            return Err(e);
         }
         let deadline = std::time::Instant::now() + limit;
         let timed_out = loop {

@@ -22,7 +22,11 @@ use std::{
 };
 use windows_sys::Win32::{
     Foundation::{LPARAM, LRESULT, WPARAM},
-    System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentThreadId},
+    System::{
+        LibraryLoader::GetModuleHandleW,
+        StationsAndDesktops::{CloseDesktop, GetUserObjectInformationW, OpenInputDesktop, DESKTOP_READOBJECTS, UOI_NAME},
+        Threading::GetCurrentThreadId,
+    },
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
 
@@ -603,12 +607,42 @@ enum Command {
     Stop(Sender<()>),
     Quit,
 }
+fn is_default_desktop(name: &str) -> bool {
+    name.eq_ignore_ascii_case("Default")
+}
+
+/// Fail closed if the input desktop cannot be opened or its name cannot be read.
+fn input_desktop_ready() -> bool {
+    unsafe {
+        let desktop = OpenInputDesktop(0, 0, DESKTOP_READOBJECTS);
+        if desktop.is_null() {
+            return false;
+        }
+        let mut name = [0u16; 256];
+        let mut needed = 0;
+        let read = GetUserObjectInformationW(
+            desktop,
+            UOI_NAME,
+            name.as_mut_ptr().cast(),
+            std::mem::size_of_val(&name) as u32,
+            &mut needed,
+        );
+        CloseDesktop(desktop);
+        if read == 0 {
+            return false;
+        }
+        let Some(end) = name.iter().position(|&c| c == 0) else { return false };
+        String::from_utf16(&name[..end]).is_ok_and(|name| is_default_desktop(&name))
+    }
+}
+
 struct WindowsPlatform {
     commands: Sender<Command>,
     thread_id: u32,
     handle: Mutex<Option<JoinHandle<()>>>,
     scroll: Mutex<(f64, f64)>,
     edges_allowed: AtomicBool,
+    desktop_ready: Mutex<Option<(Instant, bool)>>,
 }
 impl WindowsPlatform {
     fn new() -> anyhow::Result<Self> {
@@ -703,6 +737,7 @@ impl WindowsPlatform {
                 handle: Mutex::new(Some(handle)),
                 scroll: Mutex::new((0.0, 0.0)),
                 edges_allowed: AtomicBool::new(false),
+                desktop_ready: Mutex::new(None),
             }),
             Err(error) => {
                 let _ = handle.join();
@@ -785,7 +820,20 @@ impl Platform for WindowsPlatform {
         received_dir()
     }
     fn ready(&self) -> Result<(), String> {
-        Ok(())
+        let mut cached = self.desktop_ready.lock().unwrap();
+        let ready = match *cached {
+            Some((checked, ready)) if checked.elapsed() < Duration::from_millis(250) => ready,
+            _ => {
+                let ready = input_desktop_ready();
+                *cached = Some((Instant::now(), ready));
+                ready
+            }
+        };
+        if ready {
+            Ok(())
+        } else {
+            Err("The screen is locked or a secure desktop (UAC) is shown".into())
+        }
     }
     fn start_capture(&self, sink: Sender<InputEvent>) -> anyhow::Result<()> {
         anyhow::ensure!(self.edges_allowed.load(Ordering::Acquire), "Network edge crossing is paused");
@@ -918,10 +966,10 @@ fn decode_png(data: &[u8]) -> Option<(usize, usize, Vec<u8>)> {
     let rgba = match (info.color_type, info.bit_depth) {
         (png::ColorType::Rgba, png::BitDepth::Eight) => buf,
         (png::ColorType::Rgb, png::BitDepth::Eight) => {
-            buf.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect()
+            buf.as_chunks::<3>().0.iter().flat_map(|p| [p[0], p[1], p[2], 255]).collect()
         }
         (png::ColorType::GrayscaleAlpha, png::BitDepth::Eight) => {
-            buf.chunks_exact(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect()
+            buf.as_chunks::<2>().0.iter().flat_map(|p| [p[0], p[0], p[0], p[1]]).collect()
         }
         (png::ColorType::Grayscale, png::BitDepth::Eight) => {
             buf.iter().flat_map(|&g| [g, g, g, 255]).collect()
@@ -930,9 +978,24 @@ fn decode_png(data: &[u8]) -> Option<(usize, usize, Vec<u8>)> {
     };
     Some((width, height, rgba))
 }
+/// Start the tray executable, which takes its usual single-instance lock.
+pub fn launch_background() -> anyhow::Result<()> {
+    crate::update::hidden(&std::env::current_exe()?.to_string_lossy()).arg("tray").spawn()?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_default_desktop_accepts_input() {
+        for name in ["Default", "default", "DEFAULT", "dEfAuLt"] {
+            assert!(is_default_desktop(name), "{name:?}");
+        }
+        for name in ["", "Winlogon", "Disconnect", "Secure", "DefaultExtra", " Default", "Default "] {
+            assert!(!is_default_desktop(name), "{name:?}");
+        }
+    }
     #[test]
     fn png_round_trip() {
         let pixels: Vec<u8> = (0..2 * 3 * 4).map(|i| i as u8).collect();
@@ -1009,10 +1072,4 @@ mod tests {
         config.network.on = false;
         assert_eq!(NetState::of(&config, Some(&status("local", None))), NetState::Off);
     }
-}
-
-/// Start the tray executable, which takes its usual single-instance lock.
-pub fn launch_background() -> anyhow::Result<()> {
-    crate::update::hidden(&std::env::current_exe()?.to_string_lossy()).arg("tray").spawn()?;
-    Ok(())
 }

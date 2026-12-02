@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.6.0 - 2026-12-02
+
+- Crossing: a **Pointer speed** setting. Pick how fast another computer's mouse moves the cursor here, from 50% to 300%. Screens differ, so each computer (subs too) sets its own. 100% is the same as before.
+- Clipboard: a **Size limit for files and images** of 100 MB, 250 MB, 500 MB or 1 GB. Subs follow the master's value. The receiving computer needs this version to take files over 100 MB.
+- Clipboard: crossing from one sub to the next now carries what was copied on that sub, through the master. Before, the master's clipboard went instead. Nothing goes when "Share between subs" is off.
+- Clipboard: Android 2.6 receives files, and sends text, images and files copied or shared on Android to the master. The master passes them on to other subs (other Android devices too).
+- Layout map: tiles of a computer with several monitors show a monitor number badge and the monitor's resolution. A long name used to cut off the " · 2" number, so extended monitors could not be told apart.
+- Fix: now and then the cursor stuck at an edge and would not move. When the receiving computer refused to take it (locked screen, missing permission, or still marked as controlled), the sending computer tried again every few milliseconds and held the input. A refusal now keeps that computer out of reach for 2 seconds (up to 8 when it repeats) with the reason in the status, and a computer that comes in again is taken. An edge next to a sub that is off no longer only repeats the pass request; after 1 second the cursor goes the other way.
+- While Windows shows the lock screen or a UAC prompt it does not take the cursor and tells the sending computer. Programs cannot type into those screens, so the input used to vanish. If it locks while controlled, the cursor goes back at once. Typing the lock screen password is not supported yet.
+
 ## 2.5.2 - 2026-12-01
 
 - Fix: Right Shift was not passed on when this PC's keyboard controlled another computer, so Korean double letters (ㄲ ㄸ ㅃ ㅆ ㅉ ㅒ ㅖ) and capitals typed with it came out without Shift. Windows reports Right Shift as an extended key, which the key table did not match.

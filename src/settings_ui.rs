@@ -3610,7 +3610,7 @@ mod tests {
     fn the_fixed_size_fits_a_small_laptop_screen_and_the_widest_page() {
         // A 1920x1080 laptop at 150% scaling offers 720 points, less the taskbar (27) and the
         // title bar (about 31): the whole window must fit in what is left.
-        assert!(WINDOW_SIZE[0] <= 1280.0 && WINDOW_SIZE[1] + 31.0 <= 720.0 - 27.0, "{WINDOW_SIZE:?}");
+        const { assert!(WINDOW_SIZE[0] <= 1280.0 && WINDOW_SIZE[1] + 31.0 <= 720.0 - 27.0) };
         // The page beside the sidebar is wide enough for the 5-cell layout map: each
         // cell at least 100 points (padding, scroll gutter, card margins, map padding).
         let page = WINDOW_SIZE[0] - SIDEBAR_WIDTH - 2.0 * PAGE_PADDING.x - 10.0 - 2.0 * 18.0 - 2.0 * 14.0;
@@ -3624,8 +3624,8 @@ mod tests {
     #[test]
     fn every_section_header_has_one_height() {
         // Boxes side by side start on one line because every header is this tall.
-        assert!(SECTION_HEAD >= 28.0 && SECTION_HEAD <= 40.0);
-        assert!(CONTROL_HEIGHT + 2.0 <= SECTION_HEAD, "a button in a header must fit");
+        const { assert!(SECTION_HEAD >= 28.0 && SECTION_HEAD <= 40.0) };
+        const { assert!(CONTROL_HEIGHT + 2.0 <= SECTION_HEAD, "a button in a header must fit") };
     }
 
     #[test]
@@ -3720,8 +3720,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
         std::fs::create_dir_all(&home).unwrap();
         std::env::set_var("HOME", &home);
-        let mut cfg = Config::default();
-        cfg.check_updates = false;
+        let mut cfg = Config { check_updates: false, ..Default::default() };
         cfg.network.on = true;
         cfg.network.notice_accepted = true;
         for (id, name, side) in [("peer-a", "Laptop", Some(flock_net::Side::Left)), ("peer-b", "ThinkPad", Some(flock_net::Side::Top)), ("peer-c", "Studio PC", None)] {
