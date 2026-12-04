@@ -218,6 +218,7 @@ fn keep_device_network(cfg: &mut Config, from: &Config) {
     n.role = f.role;
     n.on = f.on;
     n.notice_accepted = f.notice_accepted;
+    n.policy = f.policy;
 }
 
 /// The settings to run after loading `loaded` on this computer (`current`): the network
@@ -518,6 +519,26 @@ mod tests {
         assert!(next.network.on && next.network.peers.len() == 1);
         assert_eq!(next.network.name, "mine");
         assert_eq!(next.network.port, 47199);
+    }
+
+    #[test]
+    fn sharing_settings_round_trip_but_administrator_policy_stays_local() {
+        let mut source = Config::default();
+        source.network.share_images = true;
+        source.network.share_files = true;
+        source.network.sync_input_mode = false;
+        source.network.policy = flock_net::SharePolicy { files: true, images: true };
+        let stamp = Stamp { year: 2026, month: 12, day: 4, hour: 12, minute: 0, second: 0 };
+        let text = to_text(&source, "desk", &stamp).unwrap();
+        assert!(!text.contains("policy"));
+        let loaded = read(&text).unwrap();
+        assert_eq!(loaded.network.policy, flock_net::SharePolicy::default());
+        let mut local = Config::default();
+        local.network.policy.images = true;
+        let restored = restore(&local, loaded);
+        assert!(restored.network.share_images && restored.network.share_files);
+        assert!(!restored.network.sync_input_mode);
+        assert_eq!(restored.network.policy, local.network.policy);
     }
 
     #[test]

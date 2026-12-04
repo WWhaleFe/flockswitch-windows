@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.0 - 2026-12-04
+
+- Korean/English mode now follows you: the computer the cursor moves to switches to the mode of the one it left (Mac, Windows, Linux with fcitx5, Android). Find the setting on the Keyboard page; it is on by default.
+- Security: copied image and file sharing is off by default. This computer's administrator must allow it with administrator rights (UAC) first in Clipboard > Administrator permission, then its sharing switch can be enabled. Text clipboard sharing is unchanged. For existing users, this update turns image and file sharing off until allowed again.
+
 ## 2.6.1 - 2026-12-02
 
 - Fix: with this PC as the master, extra mouse buttons such as Back and Forward on the side still worked on this PC after the cursor crossed to another computer. Mouse utilities such as Logi Options+ turn those buttons into new input (another button, scrolling, or a key such as Browser Back or Alt+Left) that this PC let through. While another computer is controlled, buttons, scrolling and keys put in by other programs now go to that computer too. The Browser Back and Forward keys go as the Back and Forward mouse buttons, so they work on a Mac or Linux computer too.

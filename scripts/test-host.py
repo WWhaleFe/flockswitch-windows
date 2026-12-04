@@ -185,9 +185,12 @@ if sys.platform == 'darwin':
         names.update(l.split()[2].lstrip('_') for l in out.splitlines() if 'dynamically looked up' in l)
     stubs = scratch / 'win32-stubs'
     stubs.mkdir(exist_ok=True)
-    # Time zone conversion is the one Win32 call a test relies on (Stamp::local): the
-    # stand-ins keep the time as it is (UTC), which is enough for the date checks.
+    # Time conversion keeps UTC for date checks; registry reads report a missing policy.
+    # Every other Win32 call still aborts if a host test tries to use it.
     real = {
+        # Host tests have no administrator registry policy: ERROR_FILE_NOT_FOUND.
+        'RegGetValueW': 'unsigned int RegGetValueW(void *key, const void *subkey, const void *name, '
+                        'unsigned int flags, void *type, void *data, void *size) { return 2; }',
         'GetLocalTime': 'void GetLocalTime(void *t) { memset(t, 0, 16); }',
         'SystemTimeToTzSpecificLocalTime': 'int SystemTimeToTzSpecificLocalTime(void *z, const void *from, void *to) '
                                            '{ memcpy(to, from, 16); return 1; }',

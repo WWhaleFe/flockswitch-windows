@@ -10,6 +10,21 @@ flockswitch는 MX Master 마우스의 **휠 모드 전환 버튼, 제스처 버�
 
 > Logitech과 관계없는 개인 오픈소스입니다. "Logitech", "MX Master", "Easy-Switch", "Bolt", "Unifying"은 Logitech의 상표입니다.
 
+## 이미지·파일 공유 관리자 허용
+
+이미지·파일 공유는 기본으로 꺼져 있습니다. 설정 > 클립보드 > 관리자 허용에서 이 컴퓨터의 관리자가 관리자 권한(UAC)으로 허용한 뒤 공유 스위치를 켜세요. 허용은 컴퓨터마다 따로 필요하며 서브도 직접 바꿀 수 있습니다. 글 공유는 그대로입니다. 기존 사용자도 2.8.0 업데이트 뒤 다시 허용해야 합니다.
+
+IT 관리자는 관리자 권한 명령 프롬프트에서 앱 없이 아래 명령으로 두 항목을 허용할 수 있습니다.
+
+```bat
+reg add HKLM\SOFTWARE\Policies\flockswitch /v AllowFiles /t REG_DWORD /d 1 /f
+reg add HKLM\SOFTWARE\Policies\flockswitch /v AllowImages /t REG_DWORD /d 1 /f
+```
+
+허용하지 않을 항목은 DWORD 값을 `0`으로 바꾸세요. 값이 없거나 읽기에 실패해도 허용하지 않습니다. 앱은 64비트 레지스트리 보기를 읽으므로, 32비트 관리 프로세스에서는 각 명령 끝에 `/reg:64`를 붙이세요. Group Policy 또는 Intune 레지스트리 설정으로도 배포할 수 있습니다. Microsoft Store(MSIX) 앱도 같은 정책을 읽으며, 변경은 관리자 권한으로 실행한 별도의 Windows `reg.exe` 프로세스가 수행합니다.
+
+키보드 페이지의 **컴퓨터를 옮겨도 한/영 유지**는 기본으로 켜져 있습니다. 커서가 넘어간 컴퓨터를 떠나온 컴퓨터와 같은 한/영 상태로 맞추며, 서브는 마스터의 스위치를 따릅니다. Windows에서는 맨 앞 창의 Microsoft 한국어 IME를 사용합니다.
+
 ## 2.0.0: 네트워크 공유
 
 같은 로컬 네트워크에 있는 내 Mac과 Windows 컴퓨터 사이에서 마우스·키보드·클립보드를 공유합니다. 네트워크 공유에는 Logitech 장치가 필수가 아니며, 기존 Easy-Switch 버튼·채널·제스처·햅틱·효과는 그대로 사용할 수 있습니다. 새 설정 화면에서 네트워크와 Logitech 기능을 나누어 설정합니다.
