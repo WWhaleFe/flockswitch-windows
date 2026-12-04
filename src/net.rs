@@ -27,7 +27,7 @@ use windows_sys::Win32::{
         StationsAndDesktops::{CloseDesktop, GetUserObjectInformationW, OpenInputDesktop, DESKTOP_READOBJECTS, UOI_NAME},
         Threading::GetCurrentThreadId,
     },
-    UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
+    UI::{Input::{Ime::{ImmGetDefaultIMEWnd, IME_CMODE_HANGUL}, KeyboardAndMouse::*}, WindowsAndMessaging::*},
 };
 
 /// Where files received from another computer are saved.
@@ -197,6 +197,7 @@ fn runtime_config(shared: &Shared) -> NetConfig {
     let full = shared.config();
     let mut config = full.network.clone();
     config.config_dir = config_dir();
+    config.policy = crate::share_policy::read();
     config.on &= config.notice_accepted;
     config.app_drives_edges = full.edges.on || config.cross_delay_ms > 0;
     if config.role == Role::Master {
@@ -218,12 +219,14 @@ pub fn spawn(shared: Arc<Shared>) -> JoinHandle<()> {
             let outbox = Arc::new(Mutex::new(Outbox::new(key_rules_request_path())));
             let mut sent_keys: Option<(Rules, Instant)> = None;
             let mut cached: Option<(u64, NetConfig, bool)> = None;
+            let mut policy_read = Instant::now();
             while !shared.stopped() {
                 let observed = shared.control_changed.revision();
                 if shared.stopped() { break; }
                 shared.reload_if_edited();
                 let version = shared.version();
-                if cached.as_ref().is_none_or(|(v, _, _)| *v != version) {
+                if cached.as_ref().is_none_or(|(v, _, _)| *v != version) || policy_read.elapsed() >= Duration::from_secs(1) {
+                    policy_read = Instant::now();
                     cached = Some((version, runtime_config(&shared), shared.config().network_edges_allowed()));
                 }
                 let (_, config, edges_allowed) = cached.as_ref().unwrap();
@@ -814,7 +817,50 @@ fn mouse_input(flags: u32, data: i32, dx: i32, dy: i32) -> INPUT {
         },
     }
 }
+// Only the Hangul bit changes; the IME's other conversion flags stay intact.
+fn conversion_with_hangul(conv: usize, korean: bool) -> Option<usize> {
+    const HANGUL: usize = IME_CMODE_HANGUL as usize;
+    if (conv & HANGUL != 0) == korean { return None; }
+    Some(if korean { conv | HANGUL } else { conv & !HANGUL })
+}
+
+// Query the foreground thread's IME, rather than this background thread's layout.
+fn foreground_ime() -> Option<(windows_sys::Win32::Foundation::HWND, bool)> {
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_null() { return None; }
+        let layout = GetKeyboardLayout(GetWindowThreadProcessId(hwnd, null_mut()));
+        let korean = layout as usize & 0xffff == 0x0412;
+        if !korean { return Some((null_mut(), false)); }
+        let ime = ImmGetDefaultIMEWnd(hwnd);
+        if ime.is_null() { return None; }
+        Some((ime, true))
+    }
+}
+
+const IMC_GETCONVERSIONMODE: WPARAM = 1;
+const IMC_SETCONVERSIONMODE: WPARAM = 2;
+
+fn ime_conversion(ime: windows_sys::Win32::Foundation::HWND) -> Option<usize> {
+    let mut result = 0;
+    let sent = unsafe { SendMessageTimeoutW(ime, WM_IME_CONTROL, IMC_GETCONVERSIONMODE, 0, SMTO_ABORTIFHUNG, 100, &mut result) };
+    (sent != 0).then_some(result)
+}
+
 impl Platform for WindowsPlatform {
+    fn input_mode(&self) -> Option<bool> {
+        let (ime, korean) = foreground_ime()?;
+        if !korean { return Some(false); }
+        Some(ime_conversion(ime)? & IME_CMODE_HANGUL as usize != 0)
+    }
+    fn set_input_mode(&self, korean: bool) {
+        let Some((ime, true)) = foreground_ime() else { return; };
+        let Some(conv) = ime_conversion(ime) else { return; };
+        let Some(next) = conversion_with_hangul(conv, korean) else { return; };
+        let mut result = 0;
+        unsafe { SendMessageTimeoutW(ime, WM_IME_CONTROL, IMC_SETCONVERSIONMODE, next as isize, SMTO_ABORTIFHUNG, 100, &mut result); }
+    }
+
     fn os(&self) -> Os {
         Os::Windows
     }
@@ -1111,6 +1157,24 @@ mod tests {
         assert_eq!(sub.hotkeys, master.hotkeys);
     }
     #[test]
+    fn master_sharing_settings_keep_the_subs_administrator_policy() {
+        let mut master = Config::default();
+        master.network.share_images = true;
+        master.network.share_files = true;
+        master.network.sync_input_mode = false;
+        master.network.policy = flock_net::SharePolicy { files: true, images: true };
+        let settings = flock_net::MasterSettings::of(&master.network, "master");
+        let mut sub = Config::default();
+        sub.network.policy.images = true;
+        settings.apply_to(&mut sub.network);
+        assert!(sub.network.share_images && sub.network.share_files);
+        assert!(!sub.network.sync_input_mode);
+        assert_eq!(sub.network.policy, flock_net::SharePolicy { files: false, images: true });
+        assert!(sub.network.sends_images() && sub.network.receives_images());
+        assert!(!sub.network.sends_files() && !sub.network.receives_files());
+    }
+
+    #[test]
     fn logitech_owner_pauses_immediate_and_delayed_network_edges() {
         for delay in [0, 500] {
             let mut c = Config::default();
@@ -1150,5 +1214,20 @@ mod tests {
         assert_eq!(NetState::of(&config, Some(&status("controlled", Some("p1")))), NetState::Controlled("Laptop".into()));
         config.network.on = false;
         assert_eq!(NetState::of(&config, Some(&status("local", None))), NetState::Off);
+    }
+}
+
+#[cfg(test)]
+mod input_mode_tests {
+    use super::conversion_with_hangul;
+
+    #[test]
+    fn hangul_conversion_preserves_other_bits_and_skips_unchanged_modes() {
+        for other in [0, 2, 0x18, usize::MAX & !1] {
+            assert_eq!(conversion_with_hangul(other, false), None);
+            assert_eq!(conversion_with_hangul(other, true), Some(other | 1));
+            assert_eq!(conversion_with_hangul(other | 1, true), None);
+            assert_eq!(conversion_with_hangul(other | 1, false), Some(other));
+        }
     }
 }

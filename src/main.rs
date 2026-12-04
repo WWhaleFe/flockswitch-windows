@@ -20,6 +20,7 @@ mod overlay_render;
 mod settings_logic;
 mod settings_ui;
 mod shared;
+mod share_policy;
 mod store;
 mod tray;
 mod update;
