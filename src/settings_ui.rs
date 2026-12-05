@@ -2452,6 +2452,15 @@ fn switch_row(ui: &mut Ui, p: Palette, label: &str, note: Option<&str>, on: &mut
 /// `switch_row`, also giving where its label was drawn (to put something after it).
 /// A long `note` wraps under the label.
 fn switch_row_full(ui: &mut Ui, p: Palette, label: &str, note: Option<&str>, on: &mut bool) -> (bool, Rect) {
+    switch_row_control(ui, p, label, note, on, false)
+}
+
+/// An approval switch reports the click but keeps its track off until approval finishes.
+fn switch_row_approval(ui: &mut Ui, p: Palette, label: &str, note: Option<&str>, on: &mut bool) -> bool {
+    switch_row_control(ui, p, label, note, on, true).0
+}
+
+fn switch_row_control(ui: &mut Ui, p: Palette, label: &str, note: Option<&str>, on: &mut bool, defer_on: bool) -> (bool, Rect) {
     let width = ui.available_width();
     let note = note.map(|n| ui.painter().layout(n.to_string(), FontId::proportional(12.5), p.muted, (width - 40.0 - 24.0).max(60.0)));
     let h = note.as_ref().map_or(40.0, |g| (18.0 + 4.0 + g.size().y + 18.0).max(50.0));
@@ -2471,7 +2480,8 @@ fn switch_row_full(ui: &mut Ui, p: Palette, label: &str, note: Option<&str>, on:
         None => painter.text(Pos2::new(rect.left(), rect.center().y), Align2::LEFT_CENTER, label, FontId::proportional(14.5), p.text),
     };
 
-    let how_on = ui.ctx().animate_bool_responsive(resp.id, *on);
+    let shown = *on && !(defer_on && resp.clicked());
+    let how_on = ui.ctx().animate_bool_responsive(resp.id, shown);
     let track = Rect::from_center_size(Pos2::new(rect.right() - 20.0, rect.center().y), Vec2::new(40.0, 24.0));
     paint_switch(painter, p, track, how_on);
     (resp.clicked(), label_rect)

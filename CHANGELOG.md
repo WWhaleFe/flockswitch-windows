@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.0 - 2026-12-05
+
+- Clipboard: image and file sharing now have one switch each. Turning one on always asks for administrator approval (UAC); turning it off is immediate and needs no approval. The separate administrator permission card is gone. Turning off leaves the administrator's record in place, and the app asks again on the next turn-on. IT administrators can revoke the record through the registry as before.
+
 ## 2.8.0 - 2026-12-04
 
 - Korean/English mode now follows you: the computer the cursor moves to switches to the mode of the one it left (Mac, Windows, Linux with fcitx5, Android). Find the setting on the Keyboard page; it is on by default.

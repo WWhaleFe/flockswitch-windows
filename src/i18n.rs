@@ -3,16 +3,14 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 
 pub struct Texts {
+    pub clip_share_images_help: &'static str,
+    pub clip_share_files_help: &'static str,
+    pub clip_share_images_sub_help: &'static str,
+    pub clip_share_files_sub_help: &'static str,
+    pub clip_share_approval_help: &'static str,
     pub keys_sync_input_mode_help: &'static str,
     pub keys_sync_input_mode: &'static str,
     pub clip_off: &'static str,
-    pub clip_revoke: &'static str,
-    pub clip_allow: &'static str,
-    pub clip_denied: &'static str,
-    pub clip_allowed: &'static str,
-    pub clip_admin_help: &'static str,
-    pub clip_admin: &'static str,
-    pub clip_admin_needed: &'static str,
     pub clip_share_files: &'static str,
     pub clip_share_images: &'static str,
     pub net_this_computer: &'static str,
@@ -447,15 +445,13 @@ const KO: Texts = Texts {
     keys_sync_input_mode_help: "커서가 넘어간 컴퓨터를 떠나온 컴퓨터와 같은 한/영 상태로 맞춥니다",
     keys_sync_input_mode: "컴퓨터를 옮겨도 한/영 유지",
     clip_off: "꺼짐",
-    clip_revoke: "허용 취소",
-    clip_allow: "허용",
-    clip_denied: "허용 안 됨",
-    clip_allowed: "허용됨",
-    clip_admin_help: "이 컴퓨터에만 적용됩니다. 바꾸려면 관리자 권한(UAC)이 필요합니다.",
-    clip_admin: "관리자 허용",
-    clip_admin_needed: "이 컴퓨터 관리자의 허용이 필요합니다",
     clip_share_files: "파일 공유",
     clip_share_images: "이미지 공유",
+    clip_share_images_help: "복사한 이미지도 커서를 따라 보냅니다.",
+    clip_share_files_help: "복사한 파일과 폴더도 커서를 따라 보냅니다.",
+    clip_share_images_sub_help: "이 컴퓨터에서 이미지를 주고받습니다. 마스터에서도 켜져 있어야 합니다.",
+    clip_share_files_sub_help: "이 컴퓨터에서 파일을 주고받습니다. 마스터에서도 켜져 있어야 합니다.",
+    clip_share_approval_help: "켤 때 관리자 승인이 필요하고, 끌 때는 바로 꺼집니다.",
     net_this_computer: "이 컴퓨터",
     net_crossing: "넘기기",
     edges_network_hint: "네트워크 공유가 켜져 있어 모서리는 네트워크 넘기기에 쓰입니다. 여기서 켜면 확인 뒤 네트워크 넘기기가 잠시 멈춥니다",
@@ -908,15 +904,13 @@ const EN: Texts = Texts {
     keys_sync_input_mode_help: "The computer the cursor moves to switches to the Korean/English mode of the one it left",
     keys_sync_input_mode: "Keep Korean/English when moving",
     clip_off: "Off",
-    clip_revoke: "Revoke",
-    clip_allow: "Allow",
-    clip_denied: "Not allowed",
-    clip_allowed: "Allowed",
-    clip_admin_help: "Applies to this computer only. Changing it needs administrator rights (UAC).",
-    clip_admin: "Administrator permission",
-    clip_admin_needed: "Needs this computer's administrator to allow it",
     clip_share_files: "Share files",
     clip_share_images: "Share images",
+    clip_share_images_help: "Copied images go along with the cursor.",
+    clip_share_files_help: "Copied files and folders go along with the cursor.",
+    clip_share_images_sub_help: "This computer sends and receives images. The master must have it on too.",
+    clip_share_files_sub_help: "This computer sends and receives files. The master must have it on too.",
+    clip_share_approval_help: "Turning on needs administrator approval; turning off is immediate.",
     net_this_computer: "This computer",
     net_crossing: "Crossing",
     edges_network_hint: "Network sharing is on, so the screen edges hand the mouse over the network.",
@@ -1414,7 +1408,7 @@ mod tests {
     #[test]
     fn no_text_has_an_em_dash_or_a_stray_placeholder() {
         for t in [&KO, &EN] {
-            for text in [t.clip_share_images, t.clip_share_files, t.clip_admin_needed, t.clip_admin, t.clip_admin_help, t.clip_allowed, t.clip_denied, t.clip_allow, t.clip_revoke, t.clip_off, t.keys_sync_input_mode, t.keys_sync_input_mode_help, t.keys_guide_note, t.keys_guide_head, t.keys_guide[0][1], t.keys_guide[6][1], t.status_this, t.status_master, t.keys_hsrc, t.keys_table_help, t.layout_direct, t.update_new_help, t.clip_upto] {
+            for text in [t.clip_share_images_help, t.clip_share_files_help, t.clip_share_images_sub_help, t.clip_share_files_sub_help, t.clip_share_approval_help, t.clip_share_images, t.clip_share_files, t.clip_off, t.keys_sync_input_mode, t.keys_sync_input_mode_help, t.keys_guide_note, t.keys_guide_head, t.keys_guide[0][1], t.keys_guide[6][1], t.status_this, t.status_master, t.keys_hsrc, t.keys_table_help, t.layout_direct, t.update_new_help, t.clip_upto] {
                 assert!(!text.contains('\u{2014}'));
                 assert!(!text.contains("{}"));
                 assert!(!text.is_empty());
