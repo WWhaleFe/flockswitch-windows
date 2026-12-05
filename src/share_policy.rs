@@ -40,17 +40,24 @@ fn registry_arguments(policy: SharePolicy) -> [String; 2] {
         format!("add HKLM\\SOFTWARE\\Policies\\flockswitch /v {name} /t REG_DWORD /d {} /f /reg:64", u8::from(allowed))
     })
 }
-/// Only the values that change, so one click asks for administrator rights once.
-fn changed_arguments(current: SharePolicy, wanted: SharePolicy) -> Vec<String> {
+/// Write changed values and always rewrite the item whose switch is being enabled.
+fn changed_arguments(current: SharePolicy, wanted: SharePolicy, enabled: SharePolicy) -> Vec<String> {
     let [files, images] = registry_arguments(wanted);
     let mut out = Vec::new();
-    if current.files != wanted.files { out.push(files); }
-    if current.images != wanted.images { out.push(images); }
+    if current.files != wanted.files || enabled.files { out.push(files); }
+    if current.images != wanted.images || enabled.images { out.push(images); }
     out
 }
 
 /// Blocking: call from a background thread and re-read the policy afterwards.
-pub fn request(policy: SharePolicy) -> Result<()> {
+pub fn request(mut policy: SharePolicy, enabled: SharePolicy) -> Result<()> {
+    ensure!(enabled.files != enabled.images, "exactly one sharing item must be enabled");
+    // Leave the other item at its latest value, even if the UI record was stale.
+    let current = read();
+    if !enabled.files { policy.files = current.files; }
+    if !enabled.images { policy.images = current.images; }
+    let arguments = changed_arguments(current, policy, enabled);
+    let arguments = wide(&arguments[0]);
     // Get the system path from Windows, rather than a user-controlled search path.
     let mut directory = vec![0u16; 32768];
     let len = unsafe { GetSystemDirectoryW(directory.as_mut_ptr(), directory.len() as u32) } as usize;
@@ -58,30 +65,27 @@ pub fn request(policy: SharePolicy) -> Result<()> {
     directory.truncate(len);
     directory.extend("\\reg.exe".encode_utf16().chain(Some(0)));
     let verb = wide("runas");
-    for arguments in changed_arguments(read(), policy) {
-        let arguments = wide(&arguments);
-        let mut info = SHELLEXECUTEINFOW {
-            cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
-            fMask: SEE_MASK_NOCLOSEPROCESS,
-            lpVerb: verb.as_ptr(),
-            lpFile: directory.as_ptr(),
-            lpParameters: arguments.as_ptr(),
-            lpDirectory: null(),
-            nShow: SW_HIDE,
-            ..Default::default()
-        };
-        // A cancelled UAC prompt is an error too (ERROR_CANCELLED).
-        if unsafe { ShellExecuteExW(&mut info) } == 0 {
-            return Err(std::io::Error::last_os_error()).context("cannot request administrator permission");
-        }
-        ensure!(!info.hProcess.is_null(), "administrator process handle is missing");
-        let waited = unsafe { WaitForSingleObject(info.hProcess, INFINITE) };
-        let mut code = 1;
-        let queried = unsafe { GetExitCodeProcess(info.hProcess, &mut code) };
-        unsafe { CloseHandle(info.hProcess); }
-        ensure!(waited == WAIT_OBJECT_0 && queried != 0 && code == 0,
-            "administrator policy update failed (exit code {code})");
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS,
+        lpVerb: verb.as_ptr(),
+        lpFile: directory.as_ptr(),
+        lpParameters: arguments.as_ptr(),
+        lpDirectory: null(),
+        nShow: SW_HIDE,
+        ..Default::default()
+    };
+    // A cancelled UAC prompt is an error too (ERROR_CANCELLED).
+    if unsafe { ShellExecuteExW(&mut info) } == 0 {
+        return Err(std::io::Error::last_os_error()).context("cannot request administrator permission");
     }
+    ensure!(!info.hProcess.is_null(), "administrator process handle is missing");
+    let waited = unsafe { WaitForSingleObject(info.hProcess, INFINITE) };
+    let mut code = 1;
+    let queried = unsafe { GetExitCodeProcess(info.hProcess, &mut code) };
+    unsafe { CloseHandle(info.hProcess); }
+    ensure!(waited == WAIT_OBJECT_0 && queried != 0 && code == 0,
+        "administrator policy update failed (exit code {code})");
     Ok(())
 }
 
@@ -92,10 +96,20 @@ mod tests {
     fn only_changed_values_are_written() {
         let none = SharePolicy::default();
         let files = SharePolicy { files: true, images: false };
-        assert!(changed_arguments(files, files).is_empty());
-        assert_eq!(changed_arguments(none, files), vec![registry_arguments(files)[0].clone()]);
+        assert!(changed_arguments(files, files, none).is_empty());
+        assert_eq!(changed_arguments(none, files, files), vec![registry_arguments(files)[0].clone()]);
         let both = SharePolicy { files: true, images: true };
-        assert_eq!(changed_arguments(files, both), vec![registry_arguments(both)[1].clone()]);
+        assert_eq!(changed_arguments(files, both, SharePolicy { files: false, images: true }), vec![registry_arguments(both)[1].clone()]);
+    }
+
+    #[test]
+    fn reallowing_an_allowed_item_still_writes_only_that_item() {
+        let both = SharePolicy { files: true, images: true };
+        for images in [false, true] {
+            let enabled = SharePolicy { images, files: !images };
+            assert_eq!(changed_arguments(both, both, enabled),
+                vec![registry_arguments(both)[usize::from(images)].clone()]);
+        }
     }
 
     #[test]

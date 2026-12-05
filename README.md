@@ -12,7 +12,7 @@ This repository is the Windows version, also in the [Microsoft Store](https://ap
 
 ## Administrator permission for image and file sharing
 
-Image and file sharing starts off. In Settings > Clipboard > Administrator permission, this computer's administrator can allow each item through UAC; then turn on its sharing switch. Permission is local to each computer, including subs. Text sharing is unchanged. Existing users need to allow image and file sharing again after updating to 2.8.0.
+Image and file sharing starts off. Each has one switch in Settings > Clipboard. Turning one on always asks for administrator approval through UAC, even if the administrator's record already allows it. Turning it off is immediate and needs no approval; the administrator's record stays in place, and the app asks again on the next turn-on. The separate administrator permission card is gone. Each computer, including subs, controls its own permission; the master must also have sharing on. Text sharing is unchanged.
 
 IT administrators can allow both items from an elevated command prompt without the app:
 
@@ -21,7 +21,7 @@ reg add HKLM\SOFTWARE\Policies\flockswitch /v AllowFiles /t REG_DWORD /d 1 /f
 reg add HKLM\SOFTWARE\Policies\flockswitch /v AllowImages /t REG_DWORD /d 1 /f
 ```
 
-Set either DWORD to `0` to deny it. Missing values or read errors also deny sharing. The app reads the 64-bit registry view; when using a 32-bit management process, add `/reg:64` to each command. These settings can also be deployed through Group Policy or Intune registry settings. The Microsoft Store (MSIX) app reads the same policy; changes are made by the separate, elevated Windows `reg.exe` process.
+IT administrators can revoke the record as before: set either DWORD to `0` or delete that value to deny it. Missing values or read errors also deny sharing. The app reads the 64-bit registry view; when using a 32-bit management process, add `/reg:64` to each command. These settings can also be deployed through Group Policy or Intune registry settings. The Microsoft Store (MSIX) app reads the same policy; changes are made by the separate, elevated Windows `reg.exe` process.
 
 On the Keyboard page, **Keep Korean/English when moving** is on by default. The computer the cursor moves to switches to the mode of the one it left. Subs follow the master's switch. Windows uses the Microsoft Korean IME on the foreground window.
 
