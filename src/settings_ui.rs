@@ -682,6 +682,7 @@ struct SettingsApp {
     window_size: SizeKeeper,
     /// The list of backups to load from, while it is open.
     picker: Option<Picker>,
+    folder_picker: Option<FolderPicker>,
     /// The list of backups to rename or delete, while it is open.
     manager: Option<Manager>,
     /// Screenshot mode (FLOCKSWITCH_SHOTS): demo data and one picture per page.
@@ -699,6 +700,18 @@ struct SettingsApp {
 struct UpdateView {
     state: UpdateState,
     detail: Option<String>,
+}
+
+/// An in-app folder chooser, using the same modal mechanism as settings backups.
+struct FolderPicker {
+    path: std::path::PathBuf,
+    input: String,
+    error: Option<String>,
+}
+impl FolderPicker {
+    fn new(path: std::path::PathBuf) -> Self {
+        Self { input: path.display().to_string(), path, error: None }
+    }
 }
 
 /// The backups to choose from, which one is chosen, and why loading it failed.
@@ -811,6 +824,7 @@ impl SettingsApp {
             color_draft: None,
             window_size: SizeKeeper::new(open_size(), open_size()),
             picker: None,
+            folder_picker: None,
             manager: None,
             backup_note: None,
             backup_full: false,
@@ -821,6 +835,7 @@ impl SettingsApp {
             // The pictures are always dark, whatever the machine is set to.
             ctx.set_theme(egui::Theme::Dark);
             app.cfg = shots::demo_config();
+            app.share_policy = app.cfg.network.policy;
             app.net_status = Some(shots::demo_status(&app.cfg));
             app.status = shots::demo_device_status();
             app.net_ips.1 = vec!["192.168.0.12".into()];
@@ -828,6 +843,7 @@ impl SettingsApp {
             return app;
         }
         app.refresh();
+        ctx.set_theme(app.cfg.theme.preference());
         if show_update || app.cfg.check_updates {
             app.check_update(ctx);
         }
@@ -938,6 +954,7 @@ impl eframe::App for SettingsApp {
     }
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        if self.shots.is_none() { ui.ctx().set_theme(self.cfg.theme.preference()); }
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
         self.window_handle = frame.window_handle().ok().and_then(|handle| match handle.as_raw() {
             RawWindowHandle::Win32(window) => Some(window.hwnd.get()),
@@ -1019,6 +1036,7 @@ impl SettingsApp {
         let modal = self.edge_confirm
             || self.haptics_dialog.is_some()
             || self.picker.is_some()
+            || self.folder_picker.is_some()
             || self.manager.is_some()
             || self.net_port_confirm.is_some();
 
@@ -1072,6 +1090,7 @@ impl SettingsApp {
         self.haptics_window(&ctx, t);
         self.edge_confirm_window(&ctx, t, p);
         self.backup_picker(&ctx, t, p);
+        self.received_folder_picker(&ctx, t, p);
         self.backup_manager(&ctx, t, p);
     }
 
@@ -1511,9 +1530,17 @@ impl SettingsApp {
         }
     }
 
-    /// The language, and starting at login.
+    /// Appearance, language, and starting at login.
     fn preferences_card(&mut self, ui: &mut Ui, t: &Texts, p: Palette) {
         section(ui, p, t.general_basic, |ui| {
+            let mut theme = self.cfg.theme;
+            let choices = [(crate::config::AppTheme::System, t.theme_choices[0]),
+                (crate::config::AppTheme::Light, t.theme_choices[1]), (crate::config::AppTheme::Dark, t.theme_choices[2])];
+            if labeled_row(ui, p, t.app_theme, 280.0, ROW_SMALL, |ui| segmented(ui, p, "theme", &mut theme, &choices, SEG_SMALL)) {
+                self.apply(|c| c.theme = theme);
+                ui.ctx().set_theme(self.cfg.theme.preference());
+            }
+            divider(ui, p);
             let mut language = self.cfg.language.clone();
             let choices = [("ko", "한국어"), ("en", "English")];
             let mut chosen = language.as_str();
@@ -1851,6 +1878,50 @@ impl SettingsApp {
             self.backup_note = None;
         }
         self.manager = Some(m);
+    }
+
+    /// Browse or enter the local destination for future receipts.
+    fn received_folder_picker(&mut self, ctx: &egui::Context, t: &Texts, p: Palette) {
+        let Some(mut picker) = self.folder_picker.take() else { return };
+        let (mut close, mut choose) = (false, false);
+        let modal = egui::Modal::new(egui::Id::unique("received-folder-picker")).show(ctx, |ui| {
+            ui.set_width(520.0);
+            ui.label(RichText::new(t.clip_folder).font(bold(16.0)));
+            ui.horizontal(|ui| {
+                ui.add(egui::TextEdit::singleline(&mut picker.input).desired_width(430.0));
+                if button(ui, p, "↑", ButtonKind::Plain).clicked() {
+                    if let Some(parent) = picker.path.parent() { picker = FolderPicker::new(parent.to_path_buf()); }
+                }
+            });
+            let entered = std::path::PathBuf::from(&picker.input);
+            if entered.is_absolute() && entered.is_dir() { picker.path = entered; }
+            egui::ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
+                let mut folders: Vec<_> = std::fs::read_dir(&picker.path).into_iter().flatten().filter_map(Result::ok)
+                    .map(|e| e.path()).filter(|p| p.is_dir()).collect();
+                folders.sort();
+                for folder in folders {
+                    if ui.selectable_label(false, folder.file_name().unwrap_or_default().to_string_lossy()).clicked() {
+                        picker = FolderPicker::new(folder);
+                    }
+                }
+            });
+            if let Some(error) = &picker.error { ui.colored_label(p.red, error); }
+            ui.horizontal(|ui| {
+                close = button(ui, p, t.cancel, ButtonKind::Plain).clicked();
+                choose = button(ui, p, t.clip_change, ButtonKind::Plain).clicked();
+            });
+        });
+        if close || modal.should_close() { return; }
+        if choose {
+            let path = std::path::PathBuf::from(&picker.input);
+            match if path.is_absolute() { std::fs::create_dir_all(&path) } else {
+                Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, picker.input.clone()))
+            } {
+                Ok(()) => { self.apply(|c| c.network.received_dir = Some(path)); return; }
+                Err(e) => picker.error = Some(e.to_string()),
+            }
+        }
+        self.folder_picker = Some(picker);
     }
 
     /// The backups in the folder, newest first, in a box over the window: choose one,
@@ -3676,7 +3747,7 @@ mod tests {
         assert_eq!(groups.iter().map(|g| g.0).collect::<Vec<_>>(), ["네트워크", "로지텍", "앱"]);
         assert_eq!(
             groups[0].1.iter().map(|p| p.1).collect::<Vec<_>>(),
-            ["연결과 배치", "넘기기", "키보드", "클립보드", "이 컴퓨터"]
+            ["연결과 배치", "넘기기", "키보드", "클립보드·파일", "이 컴퓨터"]
         );
         assert_eq!(groups[1].1.iter().map(|p| p.1).collect::<Vec<_>>(), ["버튼 전환", "단축키 전환", "모서리 전환", "장치"]);
         assert_eq!(groups[2].1.iter().map(|p| p.1).collect::<Vec<_>>(), ["효과", "일반"]);

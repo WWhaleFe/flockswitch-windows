@@ -32,28 +32,30 @@ pub fn read() -> SharePolicy {
         };
         status == 0 && size == 4 && value == 1
     };
-    SharePolicy { files: allowed("AllowFiles"), images: allowed("AllowImages") }
+    SharePolicy { text: allowed("AllowText"), files: allowed("AllowFiles"), images: allowed("AllowImages") }
 }
 
-fn registry_arguments(policy: SharePolicy) -> [String; 2] {
-    [("AllowFiles", policy.files), ("AllowImages", policy.images)].map(|(name, allowed)| {
+fn registry_arguments(policy: SharePolicy) -> [String; 3] {
+    [("AllowFiles", policy.files), ("AllowImages", policy.images), ("AllowText", policy.text)].map(|(name, allowed)| {
         format!("add HKLM\\SOFTWARE\\Policies\\flockswitch /v {name} /t REG_DWORD /d {} /f /reg:64", u8::from(allowed))
     })
 }
 /// Write changed values and always rewrite the item whose switch is being enabled.
 fn changed_arguments(current: SharePolicy, wanted: SharePolicy, enabled: SharePolicy) -> Vec<String> {
-    let [files, images] = registry_arguments(wanted);
+    let [files, images, text] = registry_arguments(wanted);
     let mut out = Vec::new();
     if current.files != wanted.files || enabled.files { out.push(files); }
     if current.images != wanted.images || enabled.images { out.push(images); }
+    if current.text != wanted.text || enabled.text { out.push(text); }
     out
 }
 
 /// Blocking: call from a background thread and re-read the policy afterwards.
 pub fn request(mut policy: SharePolicy, enabled: SharePolicy) -> Result<()> {
-    ensure!(enabled.files != enabled.images, "exactly one sharing item must be enabled");
+    ensure!(u8::from(enabled.files) + u8::from(enabled.images) + u8::from(enabled.text) == 1, "exactly one sharing item must be enabled");
     // Leave the other item at its latest value, even if the UI record was stale.
     let current = read();
+    if !enabled.text { policy.text = current.text; }
     if !enabled.files { policy.files = current.files; }
     if !enabled.images { policy.images = current.images; }
     let arguments = changed_arguments(current, policy, enabled);
@@ -93,20 +95,29 @@ pub fn request(mut policy: SharePolicy, enabled: SharePolicy) -> Result<()> {
 mod tests {
     use super::*;
     #[test]
+    fn text_approval_and_reapproval_write_only_allow_text() {
+        let text = SharePolicy { text: true, ..Default::default() };
+        let all = SharePolicy { text: true, images: true, files: true };
+        let command = "add HKLM\\SOFTWARE\\Policies\\flockswitch /v AllowText /t REG_DWORD /d 1 /f /reg:64";
+        assert_eq!(changed_arguments(SharePolicy::default(), text, text), vec![command]);
+        assert_eq!(changed_arguments(all, all, text), vec![command]);
+    }
+
+    #[test]
     fn only_changed_values_are_written() {
         let none = SharePolicy::default();
-        let files = SharePolicy { files: true, images: false };
+        let files = SharePolicy { text: false, files: true, images: false };
         assert!(changed_arguments(files, files, none).is_empty());
         assert_eq!(changed_arguments(none, files, files), vec![registry_arguments(files)[0].clone()]);
-        let both = SharePolicy { files: true, images: true };
-        assert_eq!(changed_arguments(files, both, SharePolicy { files: false, images: true }), vec![registry_arguments(both)[1].clone()]);
+        let both = SharePolicy { text: false, files: true, images: true };
+        assert_eq!(changed_arguments(files, both, SharePolicy { text: false, files: false, images: true }), vec![registry_arguments(both)[1].clone()]);
     }
 
     #[test]
     fn reallowing_an_allowed_item_still_writes_only_that_item() {
-        let both = SharePolicy { files: true, images: true };
+        let both = SharePolicy { text: false, files: true, images: true };
         for images in [false, true] {
-            let enabled = SharePolicy { images, files: !images };
+            let enabled = SharePolicy { text: false, images, files: !images };
             assert_eq!(changed_arguments(both, both, enabled),
                 vec![registry_arguments(both)[usize::from(images)].clone()]);
         }
@@ -116,12 +127,13 @@ mod tests {
     fn arguments_only_write_fixed_policy_values_to_the_64_bit_view() {
         for files in [false, true] {
             for images in [false, true] {
-                let args = registry_arguments(SharePolicy { files, images });
+                let args = registry_arguments(SharePolicy { text: false, files, images });
                 let file_value = if files { "1" } else { "0" };
                 let image_value = if images { "1" } else { "0" };
                 assert_eq!(args, [
                     format!("add HKLM\\SOFTWARE\\Policies\\flockswitch /v AllowFiles /t REG_DWORD /d {file_value} /f /reg:64"),
                     format!("add HKLM\\SOFTWARE\\Policies\\flockswitch /v AllowImages /t REG_DWORD /d {image_value} /f /reg:64"),
+                    "add HKLM\\SOFTWARE\\Policies\\flockswitch /v AllowText /t REG_DWORD /d 0 /f /reg:64".into(),
                 ]);
             }
         }

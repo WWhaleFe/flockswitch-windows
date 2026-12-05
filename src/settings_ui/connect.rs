@@ -609,6 +609,7 @@ impl SettingsApp {
     }
 
     pub(super) fn poll_share_policy(&mut self) {
+        if self.shots.is_some() { return; }
         let completed = self.share_policy_request.as_ref().and_then(|rx| rx.try_recv().ok());
         if completed.is_some() || (self.share_policy_request.is_none() && self.share_policy_read.elapsed() >= REFRESH) {
             self.share_policy = crate::share_policy::read();
@@ -634,51 +635,56 @@ impl SettingsApp {
         }
         gap(ui);
         card(ui, p, |ui| {
-            ui.add_enabled_ui(!sub, |ui| {
-                let mut share = net.share_clipboard;
-                if switch_row(ui, p, t.net_clipboard, Some(t.clip_share_help), &mut share) {
-                    self.apply(|c| c.network.share_clipboard = share);
+            for item in [logic::ShareItem::Text, logic::ShareItem::Images, logic::ShareItem::Files] {
+                ui.add_enabled_ui(self.share_policy_request.is_none(), |ui| {
+                    let mut on = logic::clipboard_switch_on(&net, self.share_policy, sub, item);
+                    let (label, first) = match (sub, item) {
+                        (false, logic::ShareItem::Text) => (t.net_clipboard, t.clip_share_help),
+                        (true, logic::ShareItem::Text) => (t.net_clipboard, t.clip_text_sub_help),
+                        (false, logic::ShareItem::Images) => (t.clip_share_images, t.clip_share_images_help),
+                        (true, logic::ShareItem::Images) => (t.clip_share_images, t.clip_share_images_sub_help),
+                        (false, logic::ShareItem::Files) => (t.clip_share_files, t.clip_share_files_help),
+                        (true, logic::ShareItem::Files) => (t.clip_share_files, t.clip_share_files_sub_help),
+                    };
+                    let help = format!("{first}\n{}", t.clip_share_approval_help);
+                    if switch_row_approval(ui, p, label, Some(&help), &mut on) {
+                        let policy = self.share_policy;
+                        if on {
+                            let requested = logic::edit_clipboard_switch(&mut net, policy, sub, item, true).unwrap();
+                            let (tx, rx) = std::sync::mpsc::channel();
+                            self.share_policy_request = Some(rx);
+                            let ctx = ui.ctx().clone();
+                            std::thread::spawn(move || {
+                                let enabled = item.policy();
+                                let success = crate::share_policy::request(requested, enabled).is_ok();
+                                let _ = tx.send((enabled, success));
+                                ctx.request_repaint();
+                            });
+                        } else {
+                            self.apply(|c| { logic::edit_clipboard_switch(&mut c.network, policy, sub, item, false); });
+                        }
+                    }
+                });
+                if item == logic::ShareItem::Images {
+                    ui.indent("image-png", |ui| {
+                        ui.add_enabled_ui(logic::clipboard_switch_on(&net, self.share_policy, sub, item), |ui| {
+                            let mut on = net.image_as_file;
+                            if switch_row(ui, p, t.clip_png, Some(t.clip_png_help), &mut on) {
+                                self.apply(|c| c.network.image_as_file = on);
+                            }
+                        });
+                    });
                 }
                 divider(ui, p);
-            });
-            ui.add_enabled_ui(sub || net.share_clipboard, |ui| {
-                for images in [true, false] {
-                    ui.add_enabled_ui(self.share_policy_request.is_none(), |ui| {
-                        let mut on = logic::clipboard_switch_on(&net, self.share_policy, sub, images);
-                        let first = match (sub, images) {
-                            (false, true) => t.clip_share_images_help,
-                            (false, false) => t.clip_share_files_help,
-                            (true, true) => t.clip_share_images_sub_help,
-                            (true, false) => t.clip_share_files_sub_help,
-                        };
-                        let help = format!("{first}\n{}", t.clip_share_approval_help);
-                        if switch_row_approval(ui, p, if images { t.clip_share_images } else { t.clip_share_files }, Some(&help), &mut on) {
-                            let policy = self.share_policy;
-                            if on {
-                                let requested = logic::edit_clipboard_switch(&mut net, policy, sub, images, true).unwrap();
-                                let (tx, rx) = std::sync::mpsc::channel();
-                                self.share_policy_request = Some(rx);
-                                let ctx = ui.ctx().clone();
-                                std::thread::spawn(move || {
-                                    let enabled = flock_net::SharePolicy { images, files: !images };
-                                    let success = crate::share_policy::request(requested, enabled).is_ok();
-                                    let _ = tx.send((enabled, success));
-                                    ctx.request_repaint();
-                                });
-                            } else {
-                                self.apply(|c| { logic::edit_clipboard_switch(&mut c.network, policy, sub, images, false); });
-                            }
-                        }
-                    });
-                    divider(ui, p);
-                }
-            });
+            }
             ui.add_enabled_ui(!sub && net.share_clipboard, |ui| {
                 let mut relay = net.clipboard_relay;
                 if switch_row(ui, p, t.clip_relay, Some(t.clip_relay_help), &mut relay) {
                     self.apply(|c| c.network.clipboard_relay = relay);
                 }
                 divider(ui, p);
+            });
+            ui.add_enabled_ui(logic::clipboard_limit_enabled(&net, self.share_policy, sub), |ui| {
                 let mut limit = net.clipboard_limit_mb;
                 let labels = ["100MB", "250MB", "500MB", "1GB"];
                 let choices: Vec<(u32, &str)> = flock_net::transfer::LIMIT_CHOICES_MB.into_iter().zip(labels).collect();
@@ -689,46 +695,43 @@ impl SettingsApp {
         });
 
         gap(ui);
-        let limit = if net.clipboard_limit_mb == 0 { t.clip_not_sent.to_string() } else { fill(t.clip_upto, &[&net.clipboard_limit_mb.to_string()]) };
-        let folder = crate::net::received_dir();
+        let folder = net.received_dir.clone().or_else(crate::net::received_dir);
         let received = live
             .as_ref()
             .and_then(|s| s.transfer.as_ref())
             .filter(|tr| tr.direction == "receive" && tr.kind == "files" && tr.stage == "done")
             .and_then(|tr| tr.saved_in.clone());
         let mut open = None;
-        two_cols(ui, "clipboard", |left, right| {
-            section_head(left, p, t.clip_sent, None, |_| {});
-            card(left, p, |ui| {
-                value_row(ui, p, t.clip_text, None, t.clip_text_always, false);
-                divider(ui, p);
-                value_row(ui, p, t.clip_image, Some(t.clip_image_help), if net.sends_images() { &limit } else { t.clip_off }, true);
-                divider(ui, p);
-                value_row(ui, p, t.clip_files, Some(t.clip_files_help), if net.sends_files() { &limit } else { t.clip_off }, true);
-            });
-            section_head(right, p, t.clip_received, None, |_| {});
-            card(right, p, |ui| {
-                let path = folder.as_ref().map(|f| home_relative(f)).unwrap_or_default();
-                labeled_row_help(ui, p, t.clip_folder, Some(&path), 120.0, |ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if button_small(ui, p, t.backup_folder).clicked() {
-                            open = folder.clone();
+        section_head(ui, p, t.clip_received, None, |_| {});
+        card(ui, p, |ui| {
+            let mut path = folder.as_ref().map(|f| home_relative(f)).unwrap_or_default();
+            if net.received_dir.is_none() { path.push_str(t.clip_default_suffix); }
+            labeled_row_help(ui, p, t.clip_folder, Some(&path), 320.0, |ui| {
+                ui.horizontal(|ui| {
+                    if button_small(ui, p, t.clip_change).clicked() {
+                        self.folder_picker = Some(FolderPicker::new(folder.clone().unwrap_or_default()));
+                    }
+                    if button_small(ui, p, t.backup_folder).clicked() { open = folder.clone(); }
+                    ui.add_enabled_ui(net.received_dir.is_some(), |ui| {
+                        if button_small(ui, p, t.clip_default).clicked() {
+                            self.apply(|c| c.network.received_dir = None);
                         }
                     });
-                    false
                 });
-                divider(ui, p);
-                let recent = received.as_deref().map_or(t.clip_none_yet.to_string(), |dir| home_relative(std::path::Path::new(dir)));
-                labeled_row_help(ui, p, t.clip_recent, Some(&recent), 120.0, |ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.add_enabled_ui(received.is_some(), |ui| {
-                            if button_small(ui, p, t.update_show).clicked() {
-                                open = received.as_ref().map(std::path::PathBuf::from);
-                            }
-                        });
+                false
+            });
+            hint(ui, p, t.clip_folder_help);
+            divider(ui, p);
+            let recent = received.as_deref().map_or(t.clip_none_yet.to_string(), |dir| home_relative(std::path::Path::new(dir)));
+            labeled_row_help(ui, p, t.clip_recent, Some(&recent), 120.0, |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add_enabled_ui(received.is_some(), |ui| {
+                        if button_small(ui, p, t.update_show).clicked() {
+                            open = received.as_ref().map(std::path::PathBuf::from);
+                        }
                     });
-                    false
                 });
+                false
             });
         });
         if let Some(dir) = open {

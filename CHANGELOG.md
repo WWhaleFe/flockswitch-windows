@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.10.0 - 2026-12-06
+
+- Renamed the tab to Clipboard & files. Text sharing also asks the administrator when turned on; computers already using clipboard sharing keep their permission until switched off. Text, images and files are independent.
+- Received images can be pasted into File Explorer folders as PNG files while other apps receive images.
+- The local received files folder can be changed. Only the last 20 receipts are kept; older copies saved by flockswitch are deleted automatically. The What is sent card is gone.
+- General now offers System, Light and Dark themes, applied immediately and included in settings backups, restore and reset.
+
 ## 2.9.0 - 2026-12-05
 
 - Clipboard: image and file sharing now have one switch each. Turning one on always asks for administrator approval (UAC); turning it off is immediate and needs no approval. The separate administrator permission card is gone. Turning off leaves the administrator's record in place, and the app asks again on the next turn-on. IT administrators can revoke the record through the registry as before.

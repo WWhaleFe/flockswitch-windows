@@ -99,6 +99,9 @@ pub(super) fn demo_config() -> Config {
     let net = &mut cfg.network;
     net.on = true;
     net.notice_accepted = true;
+    net.policy = flock_net::SharePolicy { text: true, images: true, files: true };
+    net.share_images = true;
+    net.share_files = true;
     net.name = "Windows PC".into();
     net.role = NetRole::Master;
     net.peers = (0..3).map(other).collect();

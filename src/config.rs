@@ -858,6 +858,7 @@ fn button_by_name(name: &str) -> Option<u16> {
 pub struct Config {
     #[serde(default)]
     pub network: flock_net::NetConfig,
+    pub theme: AppTheme,
     /// Master switch. When false the buttons are left alone.
     pub enabled: bool,
     /// Which device carries the trigger buttons: "auto" (first mouse that has them),
@@ -919,10 +920,26 @@ impl Hotkeys {
     }
 }
 
+/// The local appearance preference, included in settings backups.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AppTheme { #[default] System, Light, Dark }
+
+impl AppTheme {
+    pub fn preference(self) -> eframe::egui::ThemePreference {
+        match self {
+            Self::System => eframe::egui::ThemePreference::System,
+            Self::Light => eframe::egui::ThemePreference::Light,
+            Self::Dark => eframe::egui::ThemePreference::Dark,
+        }
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         Config {
             network: flock_net::NetConfig::default(),
+            theme: AppTheme::default(),
             enabled: true,
             trigger_device: "auto".into(),
             follow: vec!["all".into()],
@@ -1035,7 +1052,8 @@ impl Config {
             log::warn!("migrating test-build network settings: {e:#}");
         }
         if !path.exists() {
-            let cfg = Config::default();
+            let mut cfg = Config::default();
+            cfg.network.carry_text_permission();
             cfg.save()?;
             return Ok(cfg);
         }
@@ -1043,7 +1061,8 @@ impl Config {
         let mut cfg = Config::parse(&text).with_context(|| format!("parsing {}", path.display()))?;
         cfg.validate()?;
         // One-time change of the default key rules (2.2): Shift+Space as a Korean/English key.
-        if cfg.network.apply_hangul_defaults() {
+        let carried = cfg.network.carry_text_permission();
+        if cfg.network.apply_hangul_defaults() || carried {
             cfg.save()?;
         }
         Ok(cfg)

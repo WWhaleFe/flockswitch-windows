@@ -7,6 +7,8 @@ and cannot be built on a Mac. Two facts make it testable anyway:
     only declared, and the tests never call them, so nothing is linked);
   - the bin uses only two things from std::os::windows (OsStrExt::encode_wide and
     CommandExt::creation_flags), which a tiny stub crate (host-os) provides;
+  - the combined PNG/DIBV5/CF_HDROP clipboard publisher is compiled with real Win32 declarations;
+    pure DIBV5 and DROPFILES payload tests run on the host, but native clipboard sessions require Windows;
   - only the Microsoft Store client (update.rs `mod store`, built on the WinRT crates
     windows / windows-future, which do not compile off Windows) is replaced by a stub.
 So this script builds a scratch copy of the real crate under target/host-tests:

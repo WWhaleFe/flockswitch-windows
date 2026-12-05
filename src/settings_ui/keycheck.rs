@@ -32,6 +32,7 @@ pub fn run(lock: std::net::TcpListener) -> Result<()> {
         Box::new(|cc| {
             install_fonts(&cc.egui_ctx);
             install_style(&cc.egui_ctx);
+            if let Ok(cfg) = Config::load_or_create() { cc.egui_ctx.set_theme(cfg.theme.preference()); }
             // Asked again while open: come to the front.
             let raise = Arc::new(AtomicBool::new(false));
             let (ctx, flag) = (cc.egui_ctx.clone(), raise.clone());
@@ -74,6 +75,7 @@ pub(super) fn os_name(os: Os) -> &'static str {
 
 impl eframe::App for KeyCheckApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        if let Ok(cfg) = Config::load_or_create() { ui.ctx().set_theme(cfg.theme.preference()); }
         let ctx = ui.ctx().clone();
         let t = texts();
         if self.raise.swap(false, Ordering::Relaxed) {
