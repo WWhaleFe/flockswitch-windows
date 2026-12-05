@@ -6,43 +6,59 @@ use flock_net::keymap::{self, map_modifier};
 use flock_net::layout::{self, Cell, COLS, ROWS};
 use flock_net::{DirRules, HangulKey, ModMode, NetConfig, Os};
 
-/// The local sharing switch ignores master-owned preferences on a sub.
-pub fn clipboard_switch_on(net: &NetConfig, policy: flock_net::SharePolicy, sub: bool, images: bool) -> bool {
-    let (share, allowed, off) = if images {
-        (net.share_images, policy.images, net.local_off.images)
-    } else {
-        (net.share_files, policy.files, net.local_off.files)
-    };
-    (sub || share) && allowed && !off
+/// The independently approved kind of clipboard content.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShareItem { Text, Images, Files }
+
+impl ShareItem {
+    pub fn policy(self) -> flock_net::SharePolicy {
+        flock_net::SharePolicy { text: self == Self::Text, images: self == Self::Images, files: self == Self::Files }
+    }
 }
 
-/// Turning on only requests approval. Turning off changes local settings immediately.
-pub fn edit_clipboard_switch(net: &mut NetConfig, policy: flock_net::SharePolicy, sub: bool, images: bool, on: bool) -> Option<flock_net::SharePolicy> {
-    if on {
-        let mut wanted = policy;
-        if images { wanted.images = true; } else { wanted.files = true; }
-        return Some(wanted);
+/// The local sharing switch ignores master-owned preferences on a sub.
+pub fn clipboard_switch_on(net: &NetConfig, policy: flock_net::SharePolicy, sub: bool, item: ShareItem) -> bool {
+    match item {
+        ShareItem::Text => (sub || net.share_clipboard) && (policy.text || net.text_carried) && !net.local_off.text,
+        ShareItem::Images => (sub || net.share_images) && policy.images && !net.local_off.images,
+        ShareItem::Files => (sub || net.share_files) && policy.files && !net.local_off.files,
     }
-    set_clipboard_local(net, sub, images, false);
+}
+
+/// Turning on always requests approval. Turning off changes local settings immediately.
+pub fn edit_clipboard_switch(net: &mut NetConfig, policy: flock_net::SharePolicy, sub: bool, item: ShareItem, on: bool) -> Option<flock_net::SharePolicy> {
+    if on {
+        let selected = item.policy();
+        return Some(flock_net::SharePolicy { text: policy.text || selected.text, images: policy.images || selected.images, files: policy.files || selected.files });
+    }
+    set_clipboard_local(net, sub, item, false);
     None
 }
 
-fn set_clipboard_local(net: &mut NetConfig, sub: bool, images: bool, on: bool) {
-    if images {
-        net.local_off.images = !on;
-        if !sub { net.share_images = on; }
-    } else {
-        net.local_off.files = !on;
-        if !sub { net.share_files = on; }
+fn set_clipboard_local(net: &mut NetConfig, sub: bool, item: ShareItem, on: bool) {
+    match item {
+        ShareItem::Text => {
+            net.local_off.text = !on;
+            if !on { net.text_carried = false; }
+            if !sub { net.share_clipboard = on; }
+        }
+        ShareItem::Images => { net.local_off.images = !on; if !sub { net.share_images = on; } }
+        ShareItem::Files => { net.local_off.files = !on; if !sub { net.share_files = on; } }
     }
 }
 
 /// Only a successful request confirmed by a fresh administrator record enables sharing.
 pub fn complete_clipboard_request(net: &mut NetConfig, policy: flock_net::SharePolicy, sub: bool, requested: flock_net::SharePolicy, success: bool) {
     if success {
-        if requested.images && policy.images { set_clipboard_local(net, sub, true, true); }
-        if requested.files && policy.files { set_clipboard_local(net, sub, false, true); }
+        if requested.text && policy.text { set_clipboard_local(net, sub, ShareItem::Text, true); }
+        if requested.images && policy.images { set_clipboard_local(net, sub, ShareItem::Images, true); }
+        if requested.files && policy.files { set_clipboard_local(net, sub, ShareItem::Files, true); }
     }
+}
+
+/// A master can set the transfer limit whenever images or files are shown on.
+pub fn clipboard_limit_enabled(net: &NetConfig, policy: flock_net::SharePolicy, sub: bool) -> bool {
+    !sub && [ShareItem::Images, ShareItem::Files].into_iter().any(|item| clipboard_switch_on(net, policy, sub, item))
 }
 
 // ---- Layout map ------------------------------------------------------------------
@@ -526,9 +542,9 @@ mod clipboard_tests {
                     for allowed in [false, true] {
                         for off in [false, true] {
                             let net = NetConfig { share_images: share, share_files: share,
-                                local_off: SharePolicy { images: off, files: off }, ..Default::default() };
-                            let policy = SharePolicy { images: allowed, files: allowed };
-                            assert_eq!(clipboard_switch_on(&net, policy, sub, images), (sub || share) && allowed && !off);
+                                local_off: SharePolicy { text: false, images: off, files: off }, ..Default::default() };
+                            let policy = SharePolicy { text: false, images: allowed, files: allowed };
+                            assert_eq!(clipboard_switch_on(&net, policy, sub, if images { ShareItem::Images } else { ShareItem::Files }), (sub || share) && allowed && !off);
                         }
                     }
                 }
@@ -540,10 +556,10 @@ mod clipboard_tests {
     fn turning_off_is_local_and_never_requests_approval() {
         for sub in [false, true] {
             for images in [false, true] {
-                let policy = SharePolicy { images: true, files: true };
+                let policy = SharePolicy { text: false, images: true, files: true };
                 let mut net = NetConfig { share_images: true, share_files: true, policy, ..Default::default() };
-                assert!(edit_clipboard_switch(&mut net, policy, sub, images, false).is_none());
-                assert_eq!(net.local_off, SharePolicy { images, files: !images });
+                assert!(edit_clipboard_switch(&mut net, policy, sub, if images { ShareItem::Images } else { ShareItem::Files }, false).is_none());
+                assert_eq!(net.local_off, SharePolicy { text: false, images, files: !images });
                 assert_eq!(net.share_images, !images || sub);
                 assert_eq!(net.share_files, images || sub);
                 assert_eq!(net.policy, policy);
@@ -556,24 +572,103 @@ mod clipboard_tests {
         for sub in [false, true] {
             for images in [false, true] {
                 for already_allowed in [false, true] {
-                    let policy = SharePolicy { images: already_allowed, files: already_allowed };
+                    let policy = SharePolicy { text: false, images: already_allowed, files: already_allowed };
                     let mut net = NetConfig { share_images: false, share_files: false, policy,
-                        local_off: SharePolicy { images: true, files: true }, ..Default::default() };
+                        local_off: SharePolicy { text: false, images: true, files: true }, ..Default::default() };
                     let before = net.clone();
-                    let wanted = edit_clipboard_switch(&mut net, policy, sub, images, true).unwrap();
-                    assert_eq!(wanted, SharePolicy { images: images || already_allowed, files: !images || already_allowed });
+                    let wanted = edit_clipboard_switch(&mut net, policy, sub, if images { ShareItem::Images } else { ShareItem::Files }, true).unwrap();
+                    assert_eq!(wanted, SharePolicy { text: false, images: images || already_allowed, files: !images || already_allowed });
                     assert_eq!(net.local_off, before.local_off);
                     assert!(!net.share_images && !net.share_files);
-                    let selected = SharePolicy { images, files: !images };
+                    let selected = SharePolicy { text: false, images, files: !images };
                     complete_clipboard_request(&mut net, wanted, sub, selected, false);
                     assert_eq!(net.local_off, before.local_off);
                     complete_clipboard_request(&mut net, SharePolicy::default(), sub, selected, true);
                     assert_eq!(net.local_off, before.local_off);
                     complete_clipboard_request(&mut net, wanted, sub, selected, true);
-                    assert_eq!(net.local_off, SharePolicy { images: !images, files: images });
+                    assert_eq!(net.local_off, SharePolicy { text: false, images: !images, files: images });
                     assert_eq!(net.share_images, images && !sub);
                     assert_eq!(net.share_files, !images && !sub);
                     assert_eq!(net.policy, policy);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod text_sharing_tests {
+    use super::*;
+    use flock_net::SharePolicy;
+
+    #[test]
+    fn text_state_covers_master_sub_and_carried_permission() {
+        for sub in [false, true] {
+            for share in [false, true] {
+                for allowed in [false, true] {
+                    for carried in [false, true] {
+                        for off in [false, true] {
+                            let policy = SharePolicy { text: allowed, ..Default::default() };
+                            let net = NetConfig { share_clipboard: share, text_carried: carried,
+                                local_off: SharePolicy { text: off, ..Default::default() }, ..Default::default() };
+                            assert_eq!(clipboard_switch_on(&net, policy, sub, ShareItem::Text),
+                                (sub || share) && (allowed || carried) && !off);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn text_off_clears_carried_permission_and_only_master_preference() {
+        for sub in [false, true] {
+            let mut net = NetConfig { share_clipboard: true, text_carried: true, ..Default::default() };
+            assert!(edit_clipboard_switch(&mut net, SharePolicy::default(), sub, ShareItem::Text, false).is_none());
+            assert!(net.local_off.text);
+            assert!(!net.text_carried);
+            assert_eq!(net.share_clipboard, sub);
+            assert!(!net.local_off.images && !net.local_off.files);
+        }
+    }
+
+    #[test]
+    fn text_on_always_waits_for_success_and_a_fresh_text_record() {
+        for sub in [false, true] {
+            for already_allowed in [false, true] {
+                let mut net = NetConfig { share_clipboard: false,
+                    local_off: SharePolicy { text: true, ..Default::default() }, ..Default::default() };
+                let policy = SharePolicy { text: already_allowed, images: true, files: true };
+                let wanted = edit_clipboard_switch(&mut net, policy, sub, ShareItem::Text, true).unwrap();
+                assert!(wanted.text && wanted.images && wanted.files);
+                assert!(net.local_off.text && !net.share_clipboard);
+                complete_clipboard_request(&mut net, wanted, sub, ShareItem::Text.policy(), false);
+                assert!(net.local_off.text);
+                complete_clipboard_request(&mut net, SharePolicy::default(), sub, ShareItem::Text.policy(), true);
+                assert!(net.local_off.text);
+                complete_clipboard_request(&mut net, wanted, sub, ShareItem::Text.policy(), true);
+                assert!(!net.local_off.text);
+                assert_eq!(net.share_clipboard, !sub);
+                assert!(!net.share_images && !net.share_files);
+            }
+        }
+    }
+
+    #[test]
+    fn size_limit_uses_shown_images_or_files_independent_of_text() {
+        for sub in [false, true] {
+            for text in [false, true] {
+                for images in [false, true] {
+                    for files in [false, true] {
+                        for allowed in [false, true] {
+                            for off in [false, true] {
+                                let policy = SharePolicy { text, images: allowed, files: allowed };
+                                let net = NetConfig { share_clipboard: text, share_images: images, share_files: files,
+                                    local_off: SharePolicy { text: off, images: off, files: off }, ..Default::default() };
+                                assert_eq!(clipboard_limit_enabled(&net, policy, sub), !sub && (images || files) && allowed && !off);
+                            }
+                        }
+                    }
                 }
             }
         }

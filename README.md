@@ -10,18 +10,19 @@ This repository is the Windows version, also in the [Microsoft Store](https://ap
 
 > Not affiliated with Logitech. "Logitech", "MX Master", "Easy-Switch", "Bolt" and "Unifying" are trademarks of Logitech.
 
-## Administrator permission for image and file sharing
+## Administrator permission for clipboard and file sharing
 
-Image and file sharing starts off. Each has one switch in Settings > Clipboard. Turning one on always asks for administrator approval through UAC, even if the administrator's record already allows it. Turning it off is immediate and needs no approval; the administrator's record stays in place, and the app asks again on the next turn-on. The separate administrator permission card is gone. Each computer, including subs, controls its own permission; the master must also have sharing on. Text sharing is unchanged.
+Text, images and files have independent switches in Settings > Clipboard & files. Turning any item on always asks for administrator approval through UAC, including when it was allowed before. Turning it off is immediate and leaves the administrator record in place. Text sharing that was already in use before 2.10 keeps its permission until switched off; new text sharing also needs approval. Image and file sharing starts off. Allow each computer separately, including subs; the master must also have that item on.
 
-IT administrators can allow both items from an elevated command prompt without the app:
+IT administrators can allow all three items from an elevated command prompt without the app:
 
 ```bat
 reg add HKLM\SOFTWARE\Policies\flockswitch /v AllowFiles /t REG_DWORD /d 1 /f
 reg add HKLM\SOFTWARE\Policies\flockswitch /v AllowImages /t REG_DWORD /d 1 /f
+reg add HKLM\SOFTWARE\Policies\flockswitch /v AllowText /t REG_DWORD /d 1 /f
 ```
 
-IT administrators can revoke the record as before: set either DWORD to `0` or delete that value to deny it. Missing values or read errors also deny sharing. The app reads the 64-bit registry view; when using a 32-bit management process, add `/reg:64` to each command. These settings can also be deployed through Group Policy or Intune registry settings. The Microsoft Store (MSIX) app reads the same policy; changes are made by the separate, elevated Windows `reg.exe` process.
+IT administrators can revoke the record as before: set the corresponding DWORD to `0` or delete that value to deny it. Missing values or read errors also deny sharing. The app reads the 64-bit registry view; when using a 32-bit management process, add `/reg:64` to each command. These settings can also be deployed through Group Policy or Intune registry settings. The Microsoft Store (MSIX) app reads the same policy; changes are made by the separate, elevated Windows `reg.exe` process.
 
 On the Keyboard page, **Keep Korean/English when moving** is on by default. The computer the cursor moves to switches to the mode of the one it left. Subs follow the master's switch. Windows uses the Microsoft Korean IME on the foreground window.
 
@@ -67,12 +68,12 @@ Get the latest build from [Releases](../../releases).
 
 ## Use
 
-An ⇄ icon appears in the notification area (click ^ if it is hidden). Its menu shows the status, turns switching on or off and opens **Settings…** - one window of a fixed size with a sidebar of pages (Network: Connection and layout, Crossing, Keyboard, Clipboard, This computer; Logitech: Button switching, Shortcut switching, Edge switching, Devices; App: Effects, General). A page that is longer than the window scrolls inside it and the window never changes size; every change applies at once (choosing Settings… again brings it back to the front). The card at the foot of the sidebar says where the mouse is (the lime dot means it is on this PC), what the network is doing and which device is the master mouse.
+An ⇄ icon appears in the notification area (click ^ if it is hidden). Its menu shows the status, turns switching on or off and opens **Settings…** - one window of a fixed size with a sidebar of pages (Network: Connection and layout, Crossing, Keyboard, Clipboard & files, This computer; Logitech: Button switching, Shortcut switching, Edge switching, Devices; App: Effects, General). A page that is longer than the window scrolls inside it and the window never changes size; every change applies at once (choosing Settings… again brings it back to the front). The card at the foot of the sidebar says where the mouse is (the lime dot means it is on this PC), what the network is doing and which device is the master mouse.
 
 - **Connection and layout**: the sharing switch (after accepting the cautions; Windows may ask once to allow the network in its firewall), this computer's role (master or sub, changeable while no computer is paired), pairing with the matching six digits, nearby computers and adding one by IP, the paired computers (link and delay, a switch for using that computer's mouse and keyboard on the others, **Unpair**), **Find connections again** (flockswitch also reconnects by itself after sleep or unlock), and **Pause connection** (the computer stays paired and keeps its place but is not connected and the cursor does not cross to it; shown dimmed as Paused), and the layout map: on the master click a computer (a monitor tile, if it has several monitors), then an empty cell of the 6 x 4 grid to move it; subs placed side by side cross to each other directly; a sub sees the master's layout, locked. A note shows when the background app is not running
 - **Crossing**: the wait before crossing (with the countdown chosen in Effects), crossing only while Control is held, showing the cursor on arrival, and the return shortcut Ctrl+Alt+Shift+Q
 - **Keyboard** (**When switching OS**): for each pair of systems and direction (this PC with a Mac, Linux or Android), how modifier keys are matched (by function, by position, or left as they are) with a mapping table you can change key by key, which keys switch Korean/English and what the other system understands, Caps Lock held long as a real Caps Lock, the Hanja key, navigation keys (line, word, document, delete) and screen capture shortcuts. A sub may edit too; its change goes to the master. **Compare keys by system** shows what each system calls what, with a compatibility guide of what works between which systems and what cannot be sent (a short note is also on the page). Shift+Space is a Korean/English key on every sender by default. The 2.0 Cmd/Ctrl, Caps Lock, Shift+Space and Hangul-key switches are these rules now (existing settings carry over)
-- **Clipboard**: share text, images and files with the cursor, share between subs through the master, the received folder (`Downloads\flockswitch`) and the last file received, and the progress of a transfer
+- **Clipboard & files**: share text, images and files with the cursor, share between subs through the master, the received folder (`Downloads\flockswitch`) and the last file received, and the progress of a transfer
 - **This computer**: the role (to be changed in Connection and layout), name, port, IP addresses and device ID
 - **Button switching**: on/off, and per button (wheel mode-shift, gesture, wheel click - several can be on): the channel it goes to - one channel, chosen on each computer since settings are kept per computer; this PC's own channel is shown but cannot be chosen. The gesture button can also switch by holding it and moving the mouse up, down, left or right, each direction with its own channel (the cursor stays still while the button is held). With the wheel mode-shift button switching, **Restore the wheel mode on return** (on by default, `set keep_wheel_mode`) puts the wheel back to the ratchet or free-spinning mode it had on this computer when the mouse comes back: on a device where flockswitch has not taken the button yet (just after the mouse arrives there, e.g. on Android), a press flips the wheel instead.
 - **Shortcut switching**: keyboard shortcuts, one per channel (Ctrl+Alt+1 / 2 / 3 until you change them), pressed on any keyboard. They send the group and the master mouse to that channel. The ⓘ beside the title lists the combinations Windows allows: Ctrl or Alt (with or without Shift) plus a letter or number, or an F key alone or with modifiers; Windows key combinations and ones another app has registered cannot be used. Only devices on this PC can be moved, so a keyboard that does not move along (a wired one, say) can send them away but not bring them back - press the shortcut on the other computer for that. No administrator rights needed.
@@ -121,6 +122,14 @@ The Microsoft Store package (MSIX): `packaging/windows/store/make-msix.ps1`, bui
 ## Before you push
 
 The pre-push hook (`.git/hooks/pre-push`, which calls `scripts/pre-push.sh`) mirrors CI as far as a Mac can: the Cargo.lock check, `cargo check --target x86_64-pc-windows-gnu --all-targets`, the library and netcore tests, and `scripts/test-host.py`, which builds the real bin crate on the host (Windows API calls are only declared there, the Microsoft Store client is a stub) and runs its unit tests. Pushing tags only runs the lock check. In an emergency, `FLOCKSWITCH_SKIP_PREPUSH=1 git push`.
+
+## Clipboard, files and theme
+
+Received files and PNG copies of received images wait in `Downloads\flockswitch` by default. In Clipboard & files, **Received files folder** can be changed, opened or reset to the default on each computer, including a sub. Only the last 20 receipts are kept; older copies saved by flockswitch are deleted automatically. Changing the folder affects new receipts. Paste anything you want to keep into another folder.
+
+With **Paste into a folder as a PNG file** on (the default), File Explorer pastes received images as PNG files. Paint, Word and chat apps still receive the image. This local option is enabled while image sharing is on. The old What is sent card has been removed.
+
+General > **Theme** selects **System**, **Light** or **Dark**, applies immediately to all egui windows and is included in settings backup, restore and reset. System follows the Windows app theme; screenshot mode stays dark.
 
 ## License
 

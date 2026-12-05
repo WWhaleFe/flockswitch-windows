@@ -907,6 +907,13 @@ impl Platform for WindowsPlatform {
             let _ = clipboard.set_image(arboard::ImageData { width, height, bytes: bytes.into() });
         }
     }
+    fn image_file_paste(&self) -> bool { true }
+    fn set_clipboard_image_and_file(&self, png: &[u8], file: &std::path::Path) {
+        if let Err(error) = publish_image_and_file(png, file) {
+            log::warn!("publishing received PNG and file: {error:#}");
+            self.set_clipboard_image_png(png);
+        }
+    }
     fn received_dir(&self) -> Option<PathBuf> {
         received_dir()
     }
@@ -1036,6 +1043,99 @@ impl Drop for WindowsPlatform {
         restore_cursors();
     }
 }
+/// Builds a top-down DIBV5 with explicit BGRA masks and sRGB colour space.
+fn image_dib(width: usize, height: usize, rgba: &[u8]) -> Option<Vec<u8>> {
+    let (w, h) = (i32::try_from(width).ok()?, i32::try_from(height).ok()?);
+    let size = width.checked_mul(height)?.checked_mul(4)?;
+    if w == 0 || h == 0 || rgba.len() != size { return None; }
+    let mut dib = vec![0u8; 124usize.checked_add(size)?];
+    dib[0..4].copy_from_slice(&124u32.to_le_bytes());
+    dib[4..8].copy_from_slice(&w.to_le_bytes());
+    dib[8..12].copy_from_slice(&(-h).to_le_bytes());
+    dib[12..14].copy_from_slice(&1u16.to_le_bytes());
+    dib[14..16].copy_from_slice(&32u16.to_le_bytes());
+    dib[16..20].copy_from_slice(&3u32.to_le_bytes()); // BI_BITFIELDS
+    dib[20..24].copy_from_slice(&u32::try_from(size).ok()?.to_le_bytes());
+    for (offset, mask) in [(40, 0x00ff0000u32), (44, 0x0000ff00), (48, 0x000000ff), (52, 0xff000000)] {
+        dib[offset..offset + 4].copy_from_slice(&mask.to_le_bytes());
+    }
+    dib[56..60].copy_from_slice(&0x73524742u32.to_le_bytes()); // LCS_sRGB
+    dib[108..112].copy_from_slice(&4u32.to_le_bytes()); // LCS_GM_IMAGES
+    for (src, dst) in rgba.as_chunks::<4>().0.iter().zip(dib[124..].as_chunks_mut::<4>().0.iter_mut()) {
+        dst.copy_from_slice(&[src[2], src[1], src[0], src[3]]);
+    }
+    Some(dib)
+}
+
+/// DROPFILES has a 20-byte header followed by a double-null-terminated UTF-16 list.
+fn image_dropfiles(path: &[u16]) -> Vec<u8> {
+    let mut bytes = vec![0u8; 20];
+    bytes[0..4].copy_from_slice(&20u32.to_le_bytes());
+    bytes[16..20].copy_from_slice(&1u32.to_le_bytes());
+    bytes.extend(path.iter().chain([0u16, 0].iter()).flat_map(|c| c.to_le_bytes()));
+    bytes
+}
+
+/// Transfers all three formats in one clipboard session; Windows owns accepted handles.
+fn publish_image_and_file(png: &[u8], file: &std::path::Path) -> anyhow::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::{
+        Foundation::{GlobalFree, HGLOBAL},
+        System::{DataExchange::*, Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE}},
+    };
+    struct Memory(HGLOBAL);
+    impl Memory {
+        fn new(bytes: &[u8]) -> anyhow::Result<Self> {
+            let memory = Self(unsafe { GlobalAlloc(GMEM_MOVEABLE, bytes.len()) });
+            anyhow::ensure!(!memory.0.is_null(), "cannot allocate clipboard memory");
+            let ptr = unsafe { GlobalLock(memory.0) };
+            anyhow::ensure!(!ptr.is_null(), "cannot lock clipboard memory");
+            unsafe {
+                std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr.cast(), bytes.len());
+                GlobalUnlock(memory.0);
+            }
+            Ok(memory)
+        }
+        fn publish(&mut self, format: u32) -> anyhow::Result<()> {
+            anyhow::ensure!(!unsafe { SetClipboardData(format, self.0) }.is_null(), "cannot publish clipboard format {format}");
+            self.0 = null_mut();
+            Ok(())
+        }
+    }
+    impl Drop for Memory {
+        fn drop(&mut self) { if !self.0.is_null() { unsafe { GlobalFree(self.0); } } }
+    }
+    let (width, height, rgba) = decode_png(png).ok_or_else(|| anyhow::anyhow!("invalid received PNG"))?;
+    let dib = image_dib(width, height, &rgba).ok_or_else(|| anyhow::anyhow!("invalid image size"))?;
+    let path: Vec<u16> = file.as_os_str().encode_wide().collect();
+    anyhow::ensure!(file.is_absolute() && !path.contains(&0), "invalid PNG file path");
+    let mut dib = Memory::new(&dib)?;
+    let mut png_data = Memory::new(png)?;
+    let mut files = Memory::new(&image_dropfiles(&path))?;
+    let format = unsafe { RegisterClipboardFormatW(windows_sys::w!("PNG")) };
+    anyhow::ensure!(format != 0, "cannot register PNG format");
+    // A real owner is required: EmptyClipboard with a null owner prevents SetClipboardData.
+    let owner = unsafe { CreateWindowExW(0, windows_sys::w!("STATIC"), null(), 0, 0, 0, 0, 0, HWND_MESSAGE, null_mut(), GetModuleHandleW(null()), null()) };
+    anyhow::ensure!(!owner.is_null(), "cannot create clipboard owner");
+    struct Session(windows_sys::Win32::Foundation::HWND, bool);
+    impl Drop for Session {
+        fn drop(&mut self) { unsafe { if self.1 { CloseClipboard(); } DestroyWindow(self.0); } }
+    }
+    let mut session = Session(owner, false);
+    // Other applications may briefly hold the clipboard. Retry until a bounded deadline.
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        if unsafe { OpenClipboard(owner) } != 0 { session.1 = true; break; }
+        anyhow::ensure!(Instant::now() < deadline, "clipboard is busy");
+        thread::sleep(Duration::from_millis(10));
+    }
+    anyhow::ensure!(unsafe { EmptyClipboard() } != 0, "cannot empty clipboard");
+    dib.publish(17)?; // CF_DIBV5
+    png_data.publish(format)?;
+    files.publish(15)?; // CF_HDROP
+    Ok(())
+}
+
 /// RGBA pixels as a PNG file.
 fn encode_png(width: usize, height: usize, rgba: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::new();
@@ -1078,6 +1178,26 @@ pub fn launch_background() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn clipboard_image_payloads_are_top_down_bgra_and_wide_dropfiles() {
+        let dib = image_dib(1, 2, &[1, 2, 3, 255, 4, 5, 6, 128]).unwrap();
+        assert_eq!(&dib[..4], &124u32.to_le_bytes());
+        assert_eq!(&dib[8..12], &(-2i32).to_le_bytes());
+        assert_eq!(&dib[14..16], &32u16.to_le_bytes());
+        assert_eq!(&dib[52..56], &0xff000000u32.to_le_bytes());
+        assert_eq!(&dib[56..60], &0x73524742u32.to_le_bytes());
+        assert_eq!(&dib[124..], &[3, 2, 1, 255, 6, 5, 4, 128]);
+        assert!(image_dib(0, 2, &[]).is_none());
+        assert!(image_dib(1, 2, &[0; 4]).is_none());
+        let path: Vec<u16> = "C:\\받음\\image 🐳.png".encode_utf16().collect();
+        let drop = image_dropfiles(&path);
+        assert_eq!(&drop[..4], &20u32.to_le_bytes());
+        assert_eq!(&drop[16..20], &1u32.to_le_bytes());
+        let decoded: Vec<u16> = drop[20..].as_chunks::<2>().0.iter().map(|v| u16::from_le_bytes([v[0], v[1]])).collect();
+        assert_eq!(&decoded[..path.len()], path);
+        assert_eq!(&decoded[path.len()..], &[0, 0]);
+    }
+
     #[test]
     fn mouse_passes_only_own_injected_input_and_other_injected_moves() {
         for message in [WM_MOUSEMOVE, WM_XBUTTONDOWN, WM_MOUSEWHEEL] {
@@ -1162,14 +1282,14 @@ mod tests {
         master.network.share_images = true;
         master.network.share_files = true;
         master.network.sync_input_mode = false;
-        master.network.policy = flock_net::SharePolicy { files: true, images: true };
+        master.network.policy = flock_net::SharePolicy { text: false, files: true, images: true };
         let settings = flock_net::MasterSettings::of(&master.network, "master");
         let mut sub = Config::default();
         sub.network.policy.images = true;
         settings.apply_to(&mut sub.network);
         assert!(sub.network.share_images && sub.network.share_files);
         assert!(!sub.network.sync_input_mode);
-        assert_eq!(sub.network.policy, flock_net::SharePolicy { files: false, images: true });
+        assert_eq!(sub.network.policy, flock_net::SharePolicy { text: false, files: false, images: true });
         assert!(sub.network.sends_images() && sub.network.receives_images());
         assert!(!sub.network.sends_files() && !sub.network.receives_files());
     }

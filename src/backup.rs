@@ -19,6 +19,7 @@ const KNOWN_KEYS: &[&str] = &[
     "trigger_device",
     "follow",
     "language",
+    "theme",
     "check_updates",
     "auto_update",
     "keep_wheel_mode",
@@ -219,6 +220,8 @@ fn keep_device_network(cfg: &mut Config, from: &Config) {
     n.on = f.on;
     n.notice_accepted = f.notice_accepted;
     n.policy = f.policy;
+    n.text_carried = f.text_carried;
+    n.text_permission_checked = f.text_permission_checked;
 }
 
 /// The settings to run after loading `loaded` on this computer (`current`): the network
@@ -494,6 +497,31 @@ mod tests {
     }
 
     #[test]
+    fn theme_and_local_receipt_settings_round_trip_without_carried_permission() {
+        for theme in [crate::config::AppTheme::System, crate::config::AppTheme::Light, crate::config::AppTheme::Dark] {
+            let mut source = Config { theme, ..Default::default() };
+            source.network.received_dir = Some(PathBuf::from("C:/received"));
+            source.network.image_as_file = false;
+            source.network.text_carried = true;
+            source.network.text_permission_checked = true;
+            let stamp = Stamp { year: 2026, month: 12, day: 6, hour: 12, minute: 0, second: 0 };
+            let loaded = read(&to_text(&source, "desk", &stamp).unwrap()).unwrap();
+            assert_eq!(loaded.theme, theme);
+            assert_eq!(loaded.network.received_dir, source.network.received_dir);
+            assert!(!loaded.network.image_as_file);
+            assert!(!loaded.network.text_carried);
+            let mut current = Config::default();
+            current.network.text_permission_checked = true;
+            let restored = restore(&current, loaded);
+            assert_eq!(restored.theme, theme);
+            assert!(!restored.network.text_carried);
+            assert!(restored.network.text_permission_checked);
+        }
+        assert_eq!(Config::parse("enabled = true").unwrap().theme, crate::config::AppTheme::System);
+        assert_eq!(Config::default().theme, crate::config::AppTheme::System);
+    }
+
+    #[test]
     fn pairing_state_stays_on_this_computer() {
         let mut cfg = Config::default();
         cfg.network.on = true;
@@ -527,7 +555,7 @@ mod tests {
         source.network.share_images = true;
         source.network.share_files = true;
         source.network.sync_input_mode = false;
-        source.network.policy = flock_net::SharePolicy { files: true, images: true };
+        source.network.policy = flock_net::SharePolicy { text: false, files: true, images: true };
         let stamp = Stamp { year: 2026, month: 12, day: 4, hour: 12, minute: 0, second: 0 };
         let text = to_text(&source, "desk", &stamp).unwrap();
         assert!(!text.contains("policy"));

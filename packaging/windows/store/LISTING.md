@@ -41,7 +41,7 @@ Logitech 마우스와 키보드는 Easy-Switch 채널(1·2·3)마다 컴퓨터�
 • 돌아오면 휠 모드 되돌리기: 마우스가 돌아오면 이 PC에서 쓰던 휠 모드(걸림·무한 회전)로 되돌립니다.
 
 ■ 함께 쓰면 편한 기능
-• 사이드바 설정 창: 네트워크(연결과 배치·넘기기·키보드·클립보드·이 컴퓨터), 로지텍(버튼·단축키·모서리 전환·장치), 앱(효과·일반) 메뉴를 크기 고정 창에서 오갑니다.
+• 사이드바 설정 창: 네트워크(연결과 배치·넘기기·키보드·클립보드·파일·이 컴퓨터), 로지텍(버튼·단축키·모서리 전환·장치), 앱(효과·일반) 메뉴를 크기 고정 창에서 오갑니다.
 • 마우스 찾기: 단축키, 다른 컴퓨터에서 도착, 마우스 흔들기로 커서 주변에 효과를 띄워 커서를 찾습니다.
 • 설정 백업: 설정을 문서\flockswitch 폴더에 저장하고 불러옵니다. Mac·Linux 버전에서 저장한 파일도 불러올 수 있습니다.
 • 지금 업데이트: 새 버전이 나오면 설정 창에서 Microsoft Store를 통해 바로 설치합니다.
@@ -82,11 +82,11 @@ flockswitch는 Logitech과 관계없는 개인 오픈소스 프로젝트입니�
 
 ```
 2.1.0
-• 새 설정 창: 탭 대신 왼쪽 사이드바(네트워크: 연결과 배치·넘기기·키보드·클립보드·이 컴퓨터, 로지텍: 버튼·단축키·모서리 전환·장치, 앱: 효과·일반)가 있는 크기 고정 창으로 바뀌었습니다.
+• 새 설정 창: 탭 대신 왼쪽 사이드바(네트워크: 연결과 배치·넘기기·키보드·클립보드·파일·이 컴퓨터, 로지텍: 버튼·단축키·모서리 전환·장치, 앱: 효과·일반)가 있는 크기 고정 창으로 바뀌었습니다.
 • 연결과 배치: 이 페이지에서 역할(마스터·서브)을 고르고, 6×4 배치 지도에 컴퓨터를 놓습니다. 나란히 놓은 서브끼리 서로 바로 넘어갑니다.
 • 컴퓨터마다 '이 컴퓨터의 마우스·키보드로 다른 컴퓨터 쓰기' 스위치를 두었습니다(마스터에서 설정).
 • 연결 다시 찾기 버튼과, 절전 모드에서 깨어나거나 잠금을 풀면 자동으로 다시 연결하는 기능을 더했습니다.
-• 서브끼리 클립보드 공유: 마스터를 거쳐 서브 사이에서도 글·이미지·파일 클립보드를 주고받습니다. 클립보드 페이지에서 보낼 항목, 받은 폴더와 최근 파일, 전송 상태를 확인합니다.
+• 서브끼리 클립보드 공유: 마스터를 거쳐 서브 사이에서도 글·이미지·파일 클립보드를 주고받습니다. 클립보드·파일 페이지에서 보낼 항목, 받은 폴더와 최근 파일, 전송 상태를 확인합니다.
 • 키보드 페이지와 'OS 전환 시' 규칙: 운영체제 쌍과 방향마다 보조키(Cmd/Ctrl 등, 기능·자리 기준과 대응표), 한/영 키, Caps Lock 길게 누르기, 한자 키, 이동·편집 키를 따로 정합니다. 서브에서도 바꿀 수 있으며 기존 2.0 키 설정을 그대로 이어받습니다.
 • 지금 업데이트: 새 버전이 있으면 설정 창에서 Microsoft Store를 통해 바로 설치합니다.
 • 마우스 흔들어 찾기 감지를 다듬고, 대기 중 CPU와 메모리 사용량을 줄였습니다.
@@ -160,7 +160,7 @@ Logitech mice and keyboards remember one computer on each Easy-Switch channel (1
 • Wheel mode restored: when the mouse comes back, it returns to the wheel mode (ratchet or free spin) you used on this PC.
 
 ■ Also included
-• Sidebar settings window: fixed-size window with a sidebar for Network (Connection and layout, Crossing, Keyboard, Clipboard, This computer), Logitech (Button, Shortcut, Edge switching, Devices), and App (Effects, General).
+• Sidebar settings window: fixed-size window with a sidebar for Network (Connection and layout, Crossing, Keyboard, Clipboard & files, This computer), Logitech (Button, Shortcut, Edge switching, Devices), and App (Effects, General).
 • Find the cursor: show an effect around the cursor from a shortcut, on arrival or when you shake the mouse.
 • Settings backup: save settings to Documents\flockswitch and load them again, including files saved by the Mac and Linux versions.
 • Update now: install new versions straight through the Microsoft Store from the settings window.
@@ -201,11 +201,11 @@ Share your mouse, keyboard and clipboard between Windows PCs and Macs over your 
 
 ```
 2.1.0
-• New settings window: fixed-size window with a sidebar (Network: Connection and layout, Crossing, Keyboard, Clipboard, This computer; Logitech: Button, Shortcut, Edge switching, Devices; App: Effects, General) instead of tabs.
+• New settings window: fixed-size window with a sidebar (Network: Connection and layout, Crossing, Keyboard, Clipboard & files, This computer; Logitech: Button, Shortcut, Edge switching, Devices; App: Effects, General) instead of tabs.
 • Connection and layout: choose this computer's role (master or sub) and place computers on a 6x4 layout map. Subs placed side by side cross directly to each other.
 • Per-computer switch to use other computers with this computer's mouse and keyboard (set on the master).
 • Find connections again button, plus automatic reconnecting after waking from sleep or unlocking the session.
-• Sub-to-sub clipboard sharing: share text, images and files between subs through the master, with controls for what is sent, the received folder, recent file and transfer status on the Clipboard page.
+• Sub-to-sub clipboard sharing: share text, images and files between subs through the master, with controls for what is sent, the received folder, recent file and transfer status on the Clipboard & files page.
 • Keyboard page with 'When switching OS' rules per OS pair and direction: modifier matching (Cmd/Ctrl and others by function or position with an editable table), Korean/English keys, Caps Lock long press, Hanja key, and navigation and edit keys. Editable from subs too, and existing 2.0 key settings carry over.
 • Update now: install a newer version straight through the Microsoft Store when one is available.
 • Improved mouse-shake detection for finding the cursor, and lower idle CPU and memory use.
@@ -253,7 +253,7 @@ Mac Windows
 | 1 | 연결과 배치: 6×4 배치도에 놓은 컴퓨터 4대 | 내 컴퓨터를 책상처럼 놓고 마우스·키보드 공유 | Place your computers like your desk and share one mouse and keyboard |
 | 2 | 넘기기: 모서리와 넘어가는 조건 | 화면 모서리로 다른 컴퓨터에 넘어가기 | Cross to another computer at the screen edge |
 | 3 | 키보드: OS 전환 시 규칙 (macOS → Windows) | 운영체제가 달라도 단축키와 한/영 키가 그대로 | Shortcuts and the Korean/English key keep working across systems |
-| 4 | 클립보드: 서브끼리 공유와 받은 파일 | 서브끼리도 글·이미지·파일 클립보드 공유 | Clipboard text, images and files, even between subs |
+| 4 | 클립보드·파일: 서브끼리 공유와 받은 파일 | 서브끼리도 글·이미지·파일 클립보드 공유 | Clipboard text, images and files, even between subs |
 | 5 | 로지텍 버튼 전환 | 마우스 버튼 하나로 Logitech 장치를 함께 전환 | Move Logitech devices together with one button |
 | 6 | 일반: 업데이트·백업 | Microsoft Store로 바로 업데이트, 설정 백업 | Update through the Microsoft Store, back up settings |
 
