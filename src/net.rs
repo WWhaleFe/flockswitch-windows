@@ -35,6 +35,67 @@ pub fn received_dir() -> Option<PathBuf> {
     Some(dirs::download_dir()?.join("flockswitch"))
 }
 
+/// Choose a local folder with the standard Windows dialog on the UI thread.
+#[cfg(windows)]
+pub fn pick_folder(start: Option<&std::path::Path>, title: &str) -> Option<PathBuf> {
+    use std::{ffi::OsString, os::windows::ffi::{OsStrExt, OsStringExt}};
+    use windows::{
+        core::PCWSTR,
+        Win32::{
+            Foundation::{HWND, RPC_E_CHANGED_MODE},
+            System::Com::{
+                CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize,
+                CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
+            },
+            UI::Shell::{
+                FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName,
+                FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, SIGDN_FILESYSPATH,
+            },
+        },
+    };
+
+    // Every successful initialization, including S_FALSE, needs a matching release.
+    struct ComGuard(bool);
+    impl Drop for ComGuard {
+        fn drop(&mut self) {
+            if self.0 { unsafe { CoUninitialize() }; }
+        }
+    }
+
+    unsafe {
+        let initialized = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        if initialized.is_err() && initialized != RPC_E_CHANGED_MODE { return None; }
+        let _com = ComGuard(initialized.is_ok());
+        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let options = dialog.GetOptions().ok()?;
+        dialog.SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST).ok()?;
+        let title: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
+        dialog.SetTitle(PCWSTR(title.as_ptr())).ok()?;
+        if let Some(start) = start.filter(|path| path.is_dir()) {
+            let path: Vec<u16> = start.as_os_str().encode_wide().chain(Some(0)).collect();
+            // A start folder that cannot be set only changes where the dialog opens.
+            let folder: windows::core::Result<IShellItem> = SHCreateItemFromParsingName(PCWSTR(path.as_ptr()), None);
+            if let Ok(folder) = folder {
+                let _ = dialog.SetFolder(&folder);
+            }
+        }
+        let owner = HWND(GetForegroundWindow());
+        // Cancellation and other dialog errors leave the current setting unchanged.
+        dialog.Show(Some(owner)).ok()?;
+        let item = dialog.GetResult().ok()?;
+        let name = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let path = PathBuf::from(OsString::from_wide(name.as_wide()));
+        CoTaskMemFree(Some(name.0.cast()));
+        Some(path)
+    }
+}
+
+// Host tests do not open native Windows dialogs.
+#[cfg(not(windows))]
+pub fn pick_folder(_start: Option<&std::path::Path>, _title: &str) -> Option<PathBuf> {
+    None
+}
+
 pub fn config_dir() -> PathBuf {
     Config::base_dir()
 }

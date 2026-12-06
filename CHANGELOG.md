@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.10.1 - 2026-12-06
+
+- Change… for the received files folder opens the standard Windows folder dialog.
+
 ## 2.10.0 - 2026-12-06
 
 - Renamed the tab to Clipboard & files. Text sharing also asks the administrator when turned on; computers already using clipboard sharing keep their permission until switched off. Text, images and files are independent.
