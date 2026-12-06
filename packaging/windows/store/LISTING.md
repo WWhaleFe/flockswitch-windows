@@ -81,6 +81,9 @@ flockswitch는 Logitech과 관계없는 개인 오픈소스 프로젝트입니�
 ### 1-3. 이번 버전의 새로운 기능 (What's new in this version)
 
 ```
+2.10.1
+• 받은 파일 보관 폴더의 변경…이 Windows 기본 폴더 선택 창(파일 탐색기)으로 열립니다.
+
 2.1.0
 • 새 설정 창: 탭 대신 왼쪽 사이드바(네트워크: 연결과 배치·넘기기·키보드·클립보드·파일·이 컴퓨터, 로지텍: 버튼·단축키·모서리 전환·장치, 앱: 효과·일반)가 있는 크기 고정 창으로 바뀌었습니다.
 • 연결과 배치: 이 페이지에서 역할(마스터·서브)을 고르고, 6×4 배치 지도에 컴퓨터를 놓습니다. 나란히 놓은 서브끼리 서로 바로 넘어갑니다.
@@ -200,6 +203,9 @@ Share your mouse, keyboard and clipboard between Windows PCs and Macs over your 
 ### 2-3. What's new in this version
 
 ```
+2.10.1
+• Change… for the received files folder opens the standard Windows folder dialog.
+
 2.1.0
 • New settings window: fixed-size window with a sidebar (Network: Connection and layout, Crossing, Keyboard, Clipboard & files, This computer; Logitech: Button, Shortcut, Edge switching, Devices; App: Effects, General) instead of tabs.
 • Connection and layout: choose this computer's role (master or sub) and place computers on a 6x4 layout map. Subs placed side by side cross directly to each other.

@@ -708,8 +708,14 @@ impl SettingsApp {
             if net.received_dir.is_none() { path.push_str(t.clip_default_suffix); }
             labeled_row_help(ui, p, t.clip_folder, Some(&path), 320.0, |ui| {
                 ui.horizontal(|ui| {
-                    if button_small(ui, p, t.clip_change).clicked() {
-                        self.folder_picker = Some(FolderPicker::new(folder.clone().unwrap_or_default()));
+                    if button_small(ui, p, t.clip_change).clicked() && self.shots.is_none() {
+                        let start = folder.clone().filter(|path| path.is_dir()).or_else(dirs::home_dir);
+                        if let Some(dir) = crate::net::pick_folder(start.as_deref(), t.clip_folder) {
+                            match std::fs::create_dir_all(&dir) {
+                                Ok(()) => self.apply(|c| c.network.received_dir = Some(dir)),
+                                Err(e) => self.error = Some(e.to_string()),
+                            }
+                        }
                     }
                     if button_small(ui, p, t.backup_folder).clicked() { open = folder.clone(); }
                     ui.add_enabled_ui(net.received_dir.is_some(), |ui| {
