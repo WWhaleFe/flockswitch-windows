@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.10.2 - 2026-12-07
+
+- Turning on a sharing switch now uses Windows Security confirmation (PIN, fingerprint, face or the current user password) instead of registry writes, saving approval in a local file.
+- Fixed approvals not being saved in the Store (MSIX) version.
+- Existing registry and Group Policy/Intune allowances remain valid; the app only reads the registry.
+
 ## 2.10.1 - 2026-12-06
 
 - Change… for the received files folder opens the standard Windows folder dialog.

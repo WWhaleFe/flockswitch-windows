@@ -47,7 +47,7 @@ fn set_clipboard_local(net: &mut NetConfig, sub: bool, item: ShareItem, on: bool
     }
 }
 
-/// Only a successful request confirmed by a fresh administrator record enables sharing.
+/// Only a successful request confirmed by a fresh local approval record enables sharing.
 pub fn complete_clipboard_request(net: &mut NetConfig, policy: flock_net::SharePolicy, sub: bool, requested: flock_net::SharePolicy, success: bool) {
     if success {
         if requested.text && policy.text { set_clipboard_local(net, sub, ShareItem::Text, true); }
