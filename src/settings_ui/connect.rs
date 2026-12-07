@@ -650,13 +650,19 @@ impl SettingsApp {
                     if switch_row_approval(ui, p, label, Some(&help), &mut on) {
                         let policy = self.share_policy;
                         if on {
-                            let requested = logic::edit_clipboard_switch(&mut net, policy, sub, item, true).unwrap();
                             let (tx, rx) = std::sync::mpsc::channel();
                             self.share_policy_request = Some(rx);
                             let ctx = ui.ctx().clone();
+                            let owner = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() } as isize;
+                            let name = match item {
+                                logic::ShareItem::Text => t.clip_share_items[0],
+                                logic::ShareItem::Images => t.clip_share_items[1],
+                                logic::ShareItem::Files => t.clip_share_items[2],
+                            };
+                            let message = fill(t.clip_share_verification, &[name]);
                             std::thread::spawn(move || {
                                 let enabled = item.policy();
-                                let success = crate::share_policy::request(requested, enabled).is_ok();
+                                let success = crate::share_policy::request(enabled, owner, message).is_ok();
                                 let _ = tx.send((enabled, success));
                                 ctx.request_repaint();
                             });

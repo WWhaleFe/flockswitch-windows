@@ -16,6 +16,7 @@ It keeps these files in `%APPDATA%\flockswitch\` (for the Microsoft Store versio
 
 | File | Contents |
 |---|---|
+| `share-approval.json` | Local text, image and file sharing approvals after Windows Security confirmation; no credentials |
 | `config.toml` | Your settings: buttons, channels, keyboard shortcuts, devices in the group, language |
 | `devices.toml` | Logitech devices seen on this PC: product ID (e.g. "B042"), name (e.g. "MX Master 4") and kind (mouse, keyboard) - so the settings window can list them while they are on another computer |
 | `button-state.toml` | How each mouse button was set before flockswitch used it, so it can be put back |
@@ -73,6 +74,7 @@ flockswitch는 이 PC에 연결된 Logitech 장치(Logi Bolt·Unifying 수신기
 
 | 파일 | 내용 |
 |---|---|
+| `share-approval.json` | Windows 보안 확인 후 텍스트·이미지·파일 공유 승인 기록. 인증 정보는 저장하지 않음 |
 | `config.toml` | 설정: 버튼, 채널, 키보드 단축키, 그룹 장치, 언어 |
 | `devices.toml` | 이 PC에서 본 Logitech 장치의 제품 ID(예: "B042"), 이름(예: "MX Master 4"), 종류(마우스·키보드) - 장치가 다른 컴퓨터에 가 있어도 설정창에 표시하기 위함 |
 | `button-state.toml` | flockswitch가 쓰기 전 각 마우스 버튼의 원래 상태 - 되돌려 놓기 위함 |

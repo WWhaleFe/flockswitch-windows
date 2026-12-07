@@ -20,7 +20,7 @@ So this script builds a scratch copy of the real crate under target/host-tests:
     so versions match CI; build.rs, packaging/ and netcore are the real ones;
   - the linker is told to leave the (never called) Win32 symbols undefined;
   - everything is offline; CARGO_TARGET_DIR is target/host-tests/build.
-Not covered: the Store client in update.rs, code under #[cfg(windows)]
+Not covered: the Store client in update.rs, Windows Hello interop in share_policy.rs, code under #[cfg(windows)]
 (settings_ui::work_area_fit, which has no test) and anything that needs a real Windows API at run time (all such tests are
 #[ignore]d or absent). `cargo check --target x86_64-pc-windows-gnu --all-targets`
 (scripts/pre-push.sh) compiles that code for Windows.
@@ -190,7 +190,7 @@ if sys.platform == 'darwin':
     # Time conversion keeps UTC for date checks; registry reads report a missing policy.
     # Every other Win32 call still aborts if a host test tries to use it.
     real = {
-        # Host tests have no administrator registry policy: ERROR_FILE_NOT_FOUND.
+        # Host tests have no registry policy: ERROR_FILE_NOT_FOUND.
         'RegGetValueW': 'unsigned int RegGetValueW(void *key, const void *subkey, const void *name, '
                         'unsigned int flags, void *type, void *data, void *size) { return 2; }',
         'GetLocalTime': 'void GetLocalTime(void *t) { memset(t, 0, 16); }',

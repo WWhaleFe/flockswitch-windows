@@ -10,9 +10,9 @@ This repository is the Windows version, also in the [Microsoft Store](https://ap
 
 > Not affiliated with Logitech. "Logitech", "MX Master", "Easy-Switch", "Bolt" and "Unifying" are trademarks of Logitech.
 
-## Administrator permission for clipboard and file sharing
+## Windows Security confirmation for clipboard and file sharing
 
-Text, images and files have independent switches in Settings > Clipboard & files. Turning any item on always asks for administrator approval through UAC, including when it was allowed before. Turning it off is immediate and leaves the administrator record in place. Text sharing that was already in use before 2.10 keeps its permission until switched off; new text sharing also needs approval. Image and file sharing starts off. Allow each computer separately, including subs; the master must also have that item on.
+Text, images and files have independent switches in Settings > Clipboard & files. Turning any item on always asks for Windows Security confirmation using Windows Hello PIN, fingerprint or face, falling back to the current user password when Hello is unavailable. Turning it off is immediate and leaves the approval record in place. Approvals are saved in `share-approval.json` beside the settings, outside settings backups and master snapshots. Text sharing already in use before 2.10 keeps its permission until switched off. Image and file sharing starts off. Confirm on each computer separately, including subs; the master must also have that item on.
 
 IT administrators can allow all three items from an elevated command prompt without the app:
 
@@ -22,7 +22,7 @@ reg add HKLM\SOFTWARE\Policies\flockswitch /v AllowImages /t REG_DWORD /d 1 /f
 reg add HKLM\SOFTWARE\Policies\flockswitch /v AllowText /t REG_DWORD /d 1 /f
 ```
 
-IT administrators can revoke the record as before: set the corresponding DWORD to `0` or delete that value to deny it. Missing values or read errors also deny sharing. The app reads the 64-bit registry view; when using a 32-bit management process, add `/reg:64` to each command. These settings can also be deployed through Group Policy or Intune registry settings. The Microsoft Store (MSIX) app reads the same policy; changes are made by the separate, elevated Windows `reg.exe` process.
+Existing registry allowances, including those deployed through Group Policy or Intune, remain valid. The app only reads the 64-bit registry view and never writes to the registry or requests elevation. Add `/reg:64` to each command in a 32-bit management process. Setting a DWORD to `0` or deleting it removes only the registry allowance: registry and local approval records are combined with OR per item, so locally confirmed items remain allowed. If neither record allows an item, including missing or unreadable records, it is denied. The Microsoft Store (MSIX) version works the same way.
 
 On the Keyboard page, **Keep Korean/English when moving** is on by default. The computer the cursor moves to switches to the mode of the one it left. Subs follow the master's switch. Windows uses the Microsoft Korean IME on the foreground window.
 
