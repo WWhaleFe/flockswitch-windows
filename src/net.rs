@@ -770,7 +770,7 @@ impl WindowsPlatform {
                 });
                 let module = GetModuleHandleW(null());
                 let mouse = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook), module, 0);
-                let keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), module, 0);
+                let mut keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), module, 0);
                 if mouse.is_null() || keyboard.is_null() {
                     let error = std::io::Error::last_os_error();
                     if !mouse.is_null() {
@@ -788,6 +788,17 @@ impl WindowsPlatform {
                         match command {
                             Command::Start(sink, ack) => {
                                 CAPTURE.with_borrow_mut(|c| *c = None);
+                                // Low-level hooks run newest first. A program that hooked the
+                                // keyboard after this one (a preview tool on Space, a hotkey
+                                // tool) saw the keys meant for the sub before they were taken,
+                                // and could act on them here or keep them from the sub. Hooking
+                                // again puts this hook first; the new one is in place before the
+                                // old one goes, so no key slips between them.
+                                let fresh = SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), module, 0);
+                                if !fresh.is_null() {
+                                    UnhookWindowsHookEx(keyboard);
+                                    keyboard = fresh;
+                                }
                                 let park = (
                                     GetSystemMetrics(SM_CXSCREEN) / 2,
                                     GetSystemMetrics(SM_CYSCREEN) / 2,
