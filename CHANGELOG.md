@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.10.3 - 2026-12-11
+
+- While this PC controls another computer, programs that watch the keyboard here (a preview tool on Space, hotkey tools) no longer get the keys first. Shift+Space for Korean/English no longer opened a preview of the file selected in File Explorer, and the key now always reaches the other computer.
+
 ## 2.10.2 - 2026-12-07
 
 - Turning on a sharing switch now uses Windows Security confirmation (PIN, fingerprint, face or the current user password) instead of registry writes, saving approval in a local file.
